@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCamera, visibleWalls } from './camera';
 import { createBoxGeometry, createInnerGeometry } from './geometry';
 import { DicePhysics, FLOOR_Y } from './physics';
 
@@ -10,7 +11,7 @@ export class DiceWorld {
   #callbacks;
   #renderer;
   #scene = new THREE.Scene();
-  #camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+  #camera = createCamera();
   #physics;
   #template;
   #meshes = [];
@@ -24,9 +25,6 @@ export class DiceWorld {
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
     this.#renderer.shadowMap.enabled = true;
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-    this.#camera.position.set(0, 2, 3).multiplyScalar(7);
-    this.#camera.lookAt(0, 0, 0);
 
     this.#addLights();
     this.#addFloor();
@@ -57,6 +55,7 @@ export class DiceWorld {
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
     this.#renderer.setSize(width, height);
+    this.#physics.setWalls(visibleWalls(this.#camera));
   };
 
   dispose() {

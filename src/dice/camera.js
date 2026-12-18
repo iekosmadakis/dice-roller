@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+import { FLOOR_Y } from './physics';
+
+const DIE_TOP = FLOOR_Y + 1;
+const INSET = 0.3;
+export const FAR_NDC_Y = -0.2; // dice stay in the lower part of the screen, clear of the controls
+
+export function createCamera() {
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+  camera.position.set(0, 14, 21);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+// Where the ray through a screen point (normalised device coordinates) reaches a given height.
+function hit(camera, ndcX, ndcY, height) {
+  const direction = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
+  return camera.position.clone().addScaledVector(direction, (height - camera.position.y) / direction.y);
+}
+
+/**
+ * Invisible walls that keep resting dice fully in view, for the camera's current aspect.
+ * Each wall is a point (x, z) and a unit normal (nx, nz) pointing into the play area.
+ */
+export function visibleWalls(camera) {
+  // A side of the screen meets the top of a resting die along a straight line.
+  const side = (ndcX) => {
+    const a = hit(camera, ndcX, -1, DIE_TOP);
+    const b = hit(camera, ndcX, 0, DIE_TOP);
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const nx = (-ndcX * (a.z - b.z)) / length;
+    const nz = (-ndcX * (b.x - a.x)) / length;
+    return { x: a.x + nx * INSET, z: a.z + nz * INSET, nx, nz };
+  };
+
+  return [
+    { x: 0, z: hit(camera, 0, -1, FLOOR_Y).z - INSET, nx: 0, nz: -1 },
+    { x: 0, z: hit(camera, 0, FAR_NDC_Y, DIE_TOP).z + INSET, nx: 0, nz: 1 },
+    side(-1),
+    side(1),
+  ];
+}

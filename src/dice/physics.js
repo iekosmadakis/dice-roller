@@ -47,6 +47,7 @@ export class DicePhysics {
   #rollTime = 0;
   #nudges = 0;
   #accumulator = 0;
+  #walls = [];
 
   constructor({ random = Math.random, onResult } = {}) {
     this.#random = random;
@@ -61,6 +62,18 @@ export class DicePhysics {
 
   get rolling() {
     return this.#rolling;
+  }
+
+  /** Vertical walls, each a point (x, z) and a unit normal (nx, nz) pointing into the play area. */
+  setWalls(walls) {
+    walls.forEach(({ x, z, nx, nz }, i) => {
+      if (!this.#walls[i]) {
+        this.#walls[i] = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
+        this.world.addBody(this.#walls[i]);
+      }
+      this.#walls[i].position.set(x, 0, z);
+      this.#walls[i].quaternion.setFromVectors(new CANNON.Vec3(0, 0, 1), new CANNON.Vec3(nx, 0, nz));
+    });
   }
 
   setDiceCount(count) {

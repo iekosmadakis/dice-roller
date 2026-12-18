@@ -1,5 +1,7 @@
 import * as CANNON from 'cannon-es';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { createCamera, visibleWalls } from './camera';
 import { D6_FACES, DicePhysics, readFace, TILT_LIMIT } from './physics';
 
 function seeded(seed) {
@@ -70,5 +72,41 @@ describe('DicePhysics', () => {
     physics.roll();
     rollUntilDone(physics);
     expect(results).toHaveLength(1);
+  });
+});
+
+describe('visibleWalls', () => {
+  const viewports = { phone: [390, 844], 'phone in landscape': [844, 390], tablet: [768, 1024], desktop: [1440, 900] };
+  const corners = [];
+  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) corners.push(new CANNON.Vec3(x, y, z));
+
+  it.each(Object.entries(viewports))('keeps resting dice on screen, below the controls, on a %s', (_, [width, height]) => {
+    const camera = createCamera();
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    const physics = new DicePhysics({ random: seeded(width) });
+    physics.setWalls(visibleWalls(camera));
+    physics.setDiceCount(4);
+
+    const ndc = new THREE.Vector3();
+    let maxX = 0;
+    let minY = 0;
+    let maxY = -1;
+    for (let i = 0; i < 100; i++) {
+      physics.roll();
+      rollUntilDone(physics);
+      for (const body of physics.bodies) {
+        for (const corner of corners) {
+          const { x, y, z } = body.pointToWorldFrame(corner);
+          ndc.set(x, y, z).project(camera);
+          maxX = Math.max(maxX, Math.abs(ndc.x));
+          minY = Math.min(minY, ndc.y);
+          maxY = Math.max(maxY, ndc.y);
+        }
+      }
+    }
+    expect(maxX).toBeLessThan(1);
+    expect(minY).toBeGreaterThan(-1);
+    expect(maxY).toBeLessThan(0);
   });
 });
