@@ -1,4 +1,3 @@
-import React from 'react';
 import DiceRoller from './components/DiceRoller';
 import './App.css';
 

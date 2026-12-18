@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { createBoxGeometry, createInnerGeometry } from '../utils/diceGeometry';
@@ -188,8 +188,8 @@ const DiceRoller = () => {
         const isMinusHalfPi = (angle) => Math.abs(.5 * Math.PI + angle) < eps;
         const isPiOrMinusPi = (angle) => (Math.abs(Math.PI - angle) < eps || Math.abs(Math.PI + angle) < eps);
         
-        let diceValue = 0;
-        
+        let diceValue;
+
         if (isZero(euler.z)) {
           if (isZero(euler.x)) {
             diceValue = 1;
@@ -327,12 +327,6 @@ const DiceRoller = () => {
     localStorage.setItem('theme', isDarkTheme ? 'dark' : 'light');
   }, [isDarkTheme]);
 
-  useEffect(() => {
-    if (!keepHistory) {
-      setHistory([]);
-    }
-  }, [keepHistory]);
-
   return (
     <div className="dice-roller">
       <canvas ref={canvasRef} id="canvas" />
@@ -394,7 +388,10 @@ const DiceRoller = () => {
                 <input
                   type="checkbox"
                   checked={keepHistory}
-                  onChange={(e) => setKeepHistory(e.target.checked)}
+                  onChange={(e) => {
+                    setKeepHistory(e.target.checked);
+                    if (!e.target.checked) setHistory([]);
+                  }}
                 />
                 <span className="slider"></span>
               </span>
