@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { load, save } from '../storage';
+import { useEffect } from 'react';
+import { useStoredState } from './useStoredState';
 
-const THEMES = ['system', 'light', 'dark'];
 const prefersDark = matchMedia('(prefers-color-scheme: dark)');
 
 /**
@@ -9,13 +8,9 @@ const prefersDark = matchMedia('(prefers-color-scheme: dark)');
  * A script in index.html applies the saved choice before the first paint.
  */
 export function useTheme() {
-  const [theme, setTheme] = useState(() => {
-    const saved = load('theme');
-    return THEMES.includes(saved) ? saved : 'system';
-  });
+  const [theme, setTheme] = useStoredState('theme', 'system');
 
   useEffect(() => {
-    save('theme', theme === 'system' ? undefined : theme);
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && prefersDark.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
