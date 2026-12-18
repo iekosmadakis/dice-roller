@@ -1,46 +1,25 @@
-import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { createBoxGeometry, createInnerGeometry } from './geometry';
-
-const EPS = 0.1;
-const isZero = (a) => Math.abs(a) < EPS;
-const isHalfPi = (a) => Math.abs(a - Math.PI / 2) < EPS;
-const isMinusHalfPi = (a) => Math.abs(a + Math.PI / 2) < EPS;
-const isPi = (a) => Math.abs(Math.abs(a) - Math.PI) < EPS;
-
-// Value of the face pointing up, or 0 when the die is not lying flat.
-function readValue(quaternion) {
-  const euler = new CANNON.Vec3();
-  quaternion.toEuler(euler);
-  if (isZero(euler.z)) {
-    if (isZero(euler.x)) return 1;
-    if (isHalfPi(euler.x)) return 4;
-    if (isMinusHalfPi(euler.x)) return 3;
-    if (isPi(euler.x)) return 6;
-    return 0;
-  }
-  if (isHalfPi(euler.z)) return 2;
-  if (isMinusHalfPi(euler.z)) return 5;
-  return 0;
-}
+import { DicePhysics, FLOOR_Y } from './physics';
 
 /**
- * Three.js scene and cannon-es physics for the dice, created once per canvas.
- * Callbacks: onRoll() when a throw starts, onResult(values) when every die shows a value.
+ * Three.js rendering of the dice physics, created once per canvas.
+ * Callbacks: onRoll() when a throw starts, onResult(values) once per throw.
  */
 export class DiceWorld {
   #callbacks;
   #renderer;
   #scene = new THREE.Scene();
   #camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
-  #world = new CANNON.World({ allowSleep: true, gravity: new CANNON.Vec3(0, -50, 0) });
+  #physics;
   #template;
-  #dice = [];
+  #meshes = [];
   #frame = 0;
+  #lastTime = null;
 
   constructor(canvas, callbacks = {}) {
     this.#callbacks = callbacks;
-    this.#world.defaultContactMaterial.restitution = 0.3;
+    this.#physics = new DicePhysics({ onResult: (values) => this.#callbacks.onResult?.(values) });
 
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
     this.#renderer.shadowMap.enabled = true;
@@ -59,27 +38,18 @@ export class DiceWorld {
   }
 
   setDiceCount(count) {
-    while (this.#dice.length > count) {
-      const { mesh, body } = this.#dice.pop();
-      this.#scene.remove(mesh);
-      this.#world.removeBody(body);
+    this.#physics.setDiceCount(count);
+    while (this.#meshes.length > count) this.#scene.remove(this.#meshes.pop());
+    while (this.#meshes.length < count) {
+      const mesh = this.#template.clone();
+      this.#scene.add(mesh);
+      this.#meshes.push(mesh);
     }
-    while (this.#dice.length < count) this.#dice.push(this.#createDie());
   }
 
   roll() {
     this.#callbacks.onRoll?.();
-    this.#dice.forEach((die, i) => {
-      const { mesh, body } = die;
-      die.value = 0;
-      body.velocity.setZero();
-      body.angularVelocity.setZero();
-      body.position.set(3, i * 1.5 + 2, 0);
-      mesh.rotation.set(2 * Math.PI * Math.random(), 0, 2 * Math.PI * Math.random());
-      body.quaternion.copy(mesh.quaternion);
-      const force = 3 + 5 * Math.random();
-      body.applyImpulse(new CANNON.Vec3(-force, force, 0), new CANNON.Vec3(0, 0, 0.2));
-    });
+    this.#physics.roll();
   }
 
   resize = () => {
@@ -104,12 +74,13 @@ export class DiceWorld {
     this.#renderer.dispose();
   }
 
-  #animate = () => {
-    this.#world.fixedStep();
-    for (const { mesh, body } of this.#dice) {
-      mesh.position.copy(body.position);
-      mesh.quaternion.copy(body.quaternion);
-    }
+  #animate = (time) => {
+    if (this.#lastTime !== null) this.#physics.advance((time - this.#lastTime) / 1000);
+    this.#lastTime = time;
+    this.#physics.bodies.forEach((body, i) => {
+      this.#meshes[i].position.copy(body.position);
+      this.#meshes[i].quaternion.copy(body.quaternion);
+    });
     this.#renderer.render(this.#scene, this.#camera);
     this.#frame = requestAnimationFrame(this.#animate);
   };
@@ -136,14 +107,9 @@ export class DiceWorld {
   #addFloor() {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShadowMaterial({ opacity: 0.1 }));
     floor.receiveShadow = true;
-    floor.position.y = -7;
-    floor.quaternion.setFromAxisAngle(new THREE.Vector3(-1, 0, 0), Math.PI / 2);
+    floor.position.y = FLOOR_Y;
+    floor.rotation.x = -Math.PI / 2;
     this.#scene.add(floor);
-
-    const body = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
-    body.position.copy(floor.position);
-    body.quaternion.copy(floor.quaternion);
-    this.#world.addBody(body);
   }
 
   #createTemplate() {
@@ -154,21 +120,5 @@ export class DiceWorld {
       new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0, metalness: 1, side: THREE.DoubleSide }),
     );
     return new THREE.Group().add(inner, outer);
-  }
-
-  #createDie() {
-    const mesh = this.#template.clone();
-    this.#scene.add(mesh);
-    const body = new CANNON.Body({ mass: 1, shape: new CANNON.Box(new CANNON.Vec3(0.5, 0.5, 0.5)), sleepTimeLimit: 0.1 });
-    this.#world.addBody(body);
-
-    const die = { mesh, body, value: 0 };
-    body.addEventListener('sleep', () => {
-      const value = readValue(body.quaternion);
-      if (!value) return;
-      die.value = value;
-      if (this.#dice.every((d) => d.value > 0)) this.#callbacks.onResult?.(this.#dice.map((d) => d.value));
-    });
-    return die;
   }
 }
