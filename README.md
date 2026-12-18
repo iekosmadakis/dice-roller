@@ -1,6 +1,6 @@
 # 3D Dice Roller
 
-A modern, interactive 3D dice rolling application built with React, Three.js and CANNON.js. Experience realistic physics-based dice rolling with a beautiful user interface.
+A modern, interactive 3D dice rolling application built with React, Three.js and cannon-es. Experience realistic physics-based dice rolling with a beautiful user interface.
 
 ## Features
 
@@ -16,7 +16,8 @@ A modern, interactive 3D dice rolling application built with React, Three.js and
 
 - React - UI Framework
 - Three.js - 3D graphics rendering
-- CANNON.js - Physics engine
+- cannon-es - Physics engine
+- Vite - Dev server and build tooling
 - HTML5 Device Motion API - Mobile shake detection
 - CSS Variables - Dynamic theming
 
@@ -24,36 +25,24 @@ A modern, interactive 3D dice rolling application built with React, Three.js and
 
 ### Prerequisites
 
-- Node.js (>=22.0.0) - Make sure you have Node.js version 22.0.0 or later installed.
+- Node.js 26 (LTS), as pinned in `.nvmrc`
 - A modern web browser
 
 ### Installation
 
-1. Clone the repository:
-   ```bash
-   git clone <repository-url>
-   cd dice-roller
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-### Running Locally
-
-To start the development server:
 ```bash
-npm start
+git clone https://github.com/iekosmadakis/dice-roller.git
+cd dice-roller
+npm install
 ```
-The application will be available at `http://localhost:3000` (or the next available port).
 
-### Building for Production
+### Scripts
 
-To create a production build:
-```bash
-npm run build
-```
-This command creates an optimized build in the `build/` directory.
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the dev server at `http://localhost:5173` |
+| `npm run build` | Create a production build in `build/` |
+| `npm run preview` | Serve the production build locally |
 
 ## Usage
 
@@ -72,27 +61,24 @@ This command creates an optimized build in the `build/` directory.
 ```
 dice-roller/
 ├── public/
-│   ├── index.html
-│   └── favicon.ico
-└── src/
-    ├── components/
-    │   └── DiceRoller.js
-    ├── utils/
-    │   └── diceGeometry.js
-    ├── App.js
-    ├── App.css
-    └── index.js
+│   ├── favicon.ico
+│   └── favicon.svg
+├── src/
+│   ├── components/
+│   │   └── DiceRoller.jsx
+│   ├── utils/
+│   │   └── diceGeometry.js
+│   ├── App.jsx
+│   ├── App.css
+│   └── index.jsx
+├── index.html
+├── vercel.json
+└── vite.config.js
 ```
 
 ## Deployment
 
-This project is configured for deployment on [Vercel](https://vercel.com/).
-
-1.  Push your code to a Git repository (e.g., GitHub, GitLab, Bitbucket).
-2.  Import the Git repository into your Vercel account.
-3.  Vercel will automatically detect the Create React App setup (using `react-scripts`), run the `npm run build` command, and deploy the contents of the `build/` directory.
-
-Refer to the `vercel.json` file for specific deployment configurations.
+Deployed on [Vercel](https://vercel.com/). `vercel.json` runs `npm run build`, serves `build/` and routes all other paths to `index.html`. The Node.js version comes from `engines.node` in `package.json`.
 
 ## License
 
