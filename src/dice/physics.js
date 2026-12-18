@@ -2,7 +2,7 @@ import * as CANNON from 'cannon-es';
 import { DICE } from './shapes';
 
 export const FLOOR_Y = -7;
-export const STEP = 1 / 60;
+const STEP = 1 / 60; // seconds
 const MAX_SUBSTEPS = 10;
 const MAX_ROLL_TIME = 8; // seconds before a roll is read as it lies
 const MAX_NUDGES = 5;

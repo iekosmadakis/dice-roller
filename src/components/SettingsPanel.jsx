@@ -6,15 +6,13 @@ const COUNTS = Array.from({ length: MAX_DICE }, (_, i) => i + 1);
 
 function Toggle({ label, checked, onChange }) {
   return (
-    <div className="theme-control">
-      <label className="theme-toggle">
-        <span>{label}</span>
-        <span className="switch">
-          <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-          <span className="slider" />
-        </span>
-      </label>
-    </div>
+    <label className="toggle">
+      <span>{label}</span>
+      <span className="switch">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="slider" />
+      </span>
+    </label>
   );
 }
 
@@ -46,9 +44,9 @@ export default function SettingsPanel({
         </span>
       </button>
 
-      <section id="settings" className="dice-selector" aria-label="Settings" hidden={!open}>
-        <div className="selector-row">
-          <span className="selector-label">Dice:</span>
+      <section id="settings" className="settings" aria-label="Settings" hidden={!open}>
+        <div className="settings-row">
+          <span className="settings-label">Dice:</span>
           <select aria-label="Number of dice" value={diceCount} onChange={(e) => onDiceCountChange(Number(e.target.value))}>
             {COUNTS.map((n) => (
               <option key={n} value={n}>
@@ -64,8 +62,8 @@ export default function SettingsPanel({
             ))}
           </select>
         </div>
-        <div className="selector-row" role="radiogroup" aria-labelledby="color-label">
-          <span id="color-label" className="selector-label">
+        <div className="settings-row" role="radiogroup" aria-labelledby="color-label">
+          <span id="color-label" className="settings-label">
             Color:
           </span>
           <span className="swatches">
@@ -77,8 +75,8 @@ export default function SettingsPanel({
             ))}
           </span>
         </div>
-        <div className="selector-row">
-          <label htmlFor="theme" className="selector-label">
+        <div className="settings-row">
+          <label htmlFor="theme" className="settings-label">
             Theme:
           </label>
           <select id="theme" value={theme} onChange={(e) => onThemeChange(e.target.value)}>

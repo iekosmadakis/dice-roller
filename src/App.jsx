@@ -58,50 +58,48 @@ export default function App() {
   };
 
   return (
-    <div className="App">
-      <div className="dice-roller">
-        <DiceCanvas
-          ref={dice}
-          type={diceType}
-          count={diceCount}
-          color={diceColor}
-          onRoll={() => setScore('')}
-          onResult={handleResult}
-          onImpact={onImpact}
-        />
+    <div className="app">
+      <DiceCanvas
+        ref={dice}
+        type={diceType}
+        count={diceCount}
+        color={diceColor}
+        onRoll={() => setScore('')}
+        onResult={handleResult}
+        onImpact={onImpact}
+      />
 
-        <header className="app-header">
-          <div className="app-logo">
-            <span className="logo-icon" aria-hidden="true">
-              🎲
-            </span>
-            <h1 className="logo-text">
-              <span className="brand-name">3D Dice</span> <span className="brand-subtitle">Roller</span>
-            </h1>
-          </div>
-        </header>
+      <header className="app-header">
+        <div className="app-logo">
+          <span className="logo-icon" aria-hidden="true">
+            🎲
+          </span>
+          <h1 className="logo-text">
+            <span className="brand-name">3D Dice</span> <span className="brand-subtitle">Roller</span>
+          </h1>
+        </div>
+      </header>
 
-        <SettingsPanel
-          open={panelOpen}
-          onToggle={() => setPanelOpen(!panelOpen)}
-          diceCount={diceCount}
-          onDiceCountChange={changeDice(setDiceCount)}
-          diceType={diceType}
-          onDiceTypeChange={changeDice(setDiceType)}
-          diceColor={diceColor}
-          onDiceColorChange={setDiceColor}
-          theme={theme}
-          onThemeChange={setTheme}
-          sound={sound}
-          onSoundChange={setSound}
-          keepHistory={keepHistory}
-          onKeepHistoryChange={handleKeepHistory}
-          history={history}
-          onClearHistory={() => setHistory([])}
-        />
+      <SettingsPanel
+        open={panelOpen}
+        onToggle={() => setPanelOpen(!panelOpen)}
+        diceCount={diceCount}
+        onDiceCountChange={changeDice(setDiceCount)}
+        diceType={diceType}
+        onDiceTypeChange={changeDice(setDiceType)}
+        diceColor={diceColor}
+        onDiceColorChange={setDiceColor}
+        theme={theme}
+        onThemeChange={setTheme}
+        sound={sound}
+        onSoundChange={setSound}
+        keepHistory={keepHistory}
+        onKeepHistoryChange={handleKeepHistory}
+        history={history}
+        onClearHistory={() => setHistory([])}
+      />
 
-        <RollControls score={score} onRoll={roll} shake={shake.status} onEnableShake={shake.enable} />
-      </div>
+      <RollControls score={score} onRoll={roll} shake={shake.status} onEnableShake={shake.enable} />
     </div>
   );
 }

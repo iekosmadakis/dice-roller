@@ -29,6 +29,19 @@ function serviceWorker() {
 
 export default defineConfig({
   plugins: [react(), serviceWorker()],
-  // vercel.json deploys from build/
-  build: { outDir: 'build' },
+  build: {
+    outDir: 'build', // vercel.json deploys from here
+    chunkSizeWarningLimit: 600, // three.js alone is about 530 kB
+    rolldownOptions: {
+      // Libraries in their own files, which stay cached when only the app changes.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'vendor', test: /node_modules[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 });

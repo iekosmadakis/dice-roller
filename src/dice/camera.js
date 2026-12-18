@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { FLOOR_Y } from './physics';
 
-const INSET = 0.3;
-export const FAR_NDC_Y = -0.2; // dice stay in the lower part of the screen, clear of the controls
+const INSET = 0.3; // gap between the walls and the edges of the screen
+const FAR_NDC_Y = -0.2; // dice stay in the lower part of the screen, clear of the controls
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);

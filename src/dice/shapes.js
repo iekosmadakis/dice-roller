@@ -111,7 +111,7 @@ function createDie(type, points, radius) {
   return die;
 }
 
-// The pip layout of the d6 model (geometry.js): 1 on +Y, 2 on +X, 3 on +Z, 4 on -Z, 5 on -X, 6 on -Y.
+// The pip layout of the d6 model (d6.js): 1 on +Y, 2 on +X, 3 on +Z, 4 on -Z, 5 on -X, 6 on -Y.
 function d6Values(faces) {
   const layout = [
     [[0, 1, 0], 1],

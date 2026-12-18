@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createBoxGeometry, createInnerGeometry } from './geometry';
+import { createD6Geometry, createPipGeometry } from './d6';
 import { DICE } from './shapes';
 
 const CELL = 128; // texture pixels per face
@@ -15,13 +15,13 @@ export function createDieModel(type, color, anisotropy) {
   return model;
 }
 
-// The d6: a rounded cube whose dimples reveal inner faces in the ink colour.
+// The d6, with pips in the ink colour.
 function createPipDie() {
   const body = new THREE.MeshStandardMaterial();
   const ink = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
-  const outer = new THREE.Mesh(createBoxGeometry(), body);
+  const outer = new THREE.Mesh(createD6Geometry(), body);
   outer.castShadow = true;
-  const inner = new THREE.Mesh(createInnerGeometry(), ink);
+  const inner = new THREE.Mesh(createPipGeometry(), ink);
   return {
     object: new THREE.Group().add(inner, outer),
     setColor(color) {

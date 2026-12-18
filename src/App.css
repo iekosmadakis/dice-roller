@@ -58,22 +58,12 @@ body {
   overflow: hidden;
 }
 
-.App {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-}
-
-.dice-roller {
-  flex: 1;
+.app {
+  position: fixed;
+  inset: 0;
   display: flex;
   justify-content: center;
   align-items: center;
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
 }
 
 canvas {
@@ -161,7 +151,6 @@ canvas {
   border-radius: 50%;
   background: var(--color-ui-bg);
   color: var(--color-text);
-  font-size: 1.2em;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   backdrop-filter: blur(10px);
@@ -213,7 +202,7 @@ canvas {
   transform: rotate(-45deg) translate(5px, -5px);
 }
 
-.dice-selector {
+.settings {
   position: absolute;
   top: 80px;
   right: 20px;
@@ -238,7 +227,7 @@ canvas {
   }
 }
 
-.selector-row {
+.settings-row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -247,18 +236,18 @@ canvas {
   padding-bottom: 15px;
 }
 
-.dice-selector label,
-.selector-label {
+.settings label,
+.settings-label {
   font-weight: 600;
   font-size: 0.9em;
   color: var(--color-text);
 }
 
-.selector-label {
+.settings-label {
   min-width: 3.6em;
 }
 
-.dice-selector select {
+.settings select {
   padding: 8px 12px;
   border: 1px solid var(--color-control);
   border-radius: 6px;
@@ -308,7 +297,6 @@ canvas {
   position: relative;
   width: 100%;
   max-width: 500px;
-  font-family: inherit;
   user-select: none;
   line-height: 1.5;
   padding: 10px;
@@ -372,19 +360,13 @@ canvas {
   margin: 0;
 }
 
-.theme-control {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-.theme-toggle {
+.toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 6px 0;
   cursor: pointer;
-  font-size: 0.9em;
-  color: var(--color-text);
 }
 
 .empty-history {
@@ -549,10 +531,9 @@ input:focus-visible + .slider {
     right: 10px;
     width: 45px;
     height: 45px;
-    font-size: 1.1em;
   }
   
-  .dice-selector {
+  .settings {
     top: 65px;
     right: 10px;
     left: 10px;
@@ -565,14 +546,11 @@ input:focus-visible + .slider {
     padding: 5px;
   }
   
-  .dice-selector select {
+  .settings select {
     flex: 1;
     padding: 10px 12px;
   }
   
-  .theme-toggle {
-    width: 100%;
-  }
 }
 
 @media (max-width: 480px) {
@@ -595,10 +573,9 @@ input:focus-visible + .slider {
   .panel-toggle {
     width: 40px;
     height: 40px;
-    font-size: 1em;
   }
   
-  .dice-selector {
+  .settings {
     top: 60px;
     padding: 15px;
   }
