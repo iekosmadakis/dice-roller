@@ -1,16 +1,19 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
+import { DICE_COLORS } from '../dice/colors';
 import { DiceWorld } from '../dice/DiceWorld';
 
-export default function DiceCanvas({ ref, diceCount, onRoll, onResult }) {
+export default function DiceCanvas({ ref, type, count, color, onRoll, onResult, onImpact }) {
   const canvasRef = useRef(null);
   const worldRef = useRef(null);
   const handleRoll = useEffectEvent(() => onRoll());
   const handleResult = useEffectEvent((values) => onResult(values));
+  const handleImpact = useEffectEvent((speed) => onImpact?.(speed));
 
   useEffect(() => {
     const world = new DiceWorld(canvasRef.current, {
       onRoll: () => handleRoll(),
       onResult: (values) => handleResult(values),
+      onImpact: (speed) => handleImpact(speed),
     });
     worldRef.current = world;
     return () => {
@@ -20,9 +23,13 @@ export default function DiceCanvas({ ref, diceCount, onRoll, onResult }) {
   }, []);
 
   useEffect(() => {
-    worldRef.current.setDiceCount(diceCount);
+    worldRef.current.setColor(DICE_COLORS[color]);
+  }, [color]);
+
+  useEffect(() => {
+    worldRef.current.setDice(type, count);
     worldRef.current.roll();
-  }, [diceCount]);
+  }, [type, count]);
 
   useImperativeHandle(ref, () => ({ roll: () => worldRef.current?.roll() }), []);
 

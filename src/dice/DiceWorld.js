@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { createCamera, visibleWalls } from './camera';
-import { createBoxGeometry, createInnerGeometry } from './geometry';
+import { DICE_COLORS } from './colors';
+import { createDieModel } from './models';
 import { DicePhysics, FLOOR_Y } from './physics';
+import { DICE } from './shapes';
 
 /**
- * Three.js rendering of the dice physics, created once per canvas.
- * Callbacks: onRoll() when a throw starts, onResult(values) once per throw.
+ * Three.js rendering of the dice physics, created once per canvas. Callbacks: onRoll() when
+ * a throw starts, onResult(values) once per throw, onImpact(speed) when a die hits something.
  */
 export class DiceWorld {
   #callbacks;
@@ -13,14 +15,18 @@ export class DiceWorld {
   #scene = new THREE.Scene();
   #camera = createCamera();
   #physics;
-  #template;
+  #model = null;
+  #color = DICE_COLORS.white;
   #meshes = [];
   #frame = 0;
   #lastTime = null;
 
   constructor(canvas, callbacks = {}) {
     this.#callbacks = callbacks;
-    this.#physics = new DicePhysics({ onResult: (values) => this.#callbacks.onResult?.(values) });
+    this.#physics = new DicePhysics({
+      onResult: (values) => this.#callbacks.onResult?.(values),
+      onImpact: (speed) => this.#callbacks.onImpact?.(speed),
+    });
 
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
     this.#renderer.shadowMap.enabled = true;
@@ -28,20 +34,32 @@ export class DiceWorld {
 
     this.#addLights();
     this.#addFloor();
-    this.#template = this.#createTemplate();
 
     this.resize();
     window.addEventListener('resize', this.resize);
   }
 
-  setDiceCount(count) {
-    this.#physics.setDiceCount(count);
+  setDice(type, count) {
+    if (!this.#model || type !== this.#physics.type) {
+      while (this.#meshes.length) this.#scene.remove(this.#meshes.pop());
+      this.#model?.dispose();
+      this.#model = createDieModel(type, this.#color, this.#renderer.capabilities.getMaxAnisotropy());
+    }
+    this.#physics.setDice(type, count);
+    this.#updateWalls();
     while (this.#meshes.length > count) this.#scene.remove(this.#meshes.pop());
     while (this.#meshes.length < count) {
-      const mesh = this.#template.clone();
+      const mesh = this.#model.object.clone();
       this.#scene.add(mesh);
       this.#meshes.push(mesh);
     }
+    this.#requestFrame();
+  }
+
+  /** Recolours the dice: { body, ink }. */
+  setColor(color) {
+    this.#color = color;
+    this.#model?.setColor(color);
     this.#requestFrame();
   }
 
@@ -56,23 +74,25 @@ export class DiceWorld {
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
     this.#renderer.setSize(width, height);
-    this.#physics.setWalls(visibleWalls(this.#camera));
+    this.#updateWalls();
     this.#requestFrame();
   };
 
   dispose() {
     cancelAnimationFrame(this.#frame);
     window.removeEventListener('resize', this.resize);
-    const resources = new Set();
-    for (const root of [this.#scene, this.#template]) {
-      root.traverse((object) => {
-        if (object.geometry) resources.add(object.geometry);
-        if (object.material) resources.add(object.material);
-        if (object.isLight) resources.add(object);
-      });
-    }
-    resources.forEach((resource) => resource.dispose());
+    this.#model?.dispose();
+    this.#scene.traverse((object) => {
+      object.geometry?.dispose();
+      object.material?.dispose();
+      if (object.isLight) object.dispose();
+    });
     this.#renderer.dispose();
+  }
+
+  // Walls that keep resting dice of the current type in view.
+  #updateWalls() {
+    this.#physics.setWalls(visibleWalls(this.#camera, DICE[this.#physics.type].height));
   }
 
   // Frames run only while dice move, plus one after any other change.
@@ -124,15 +144,5 @@ export class DiceWorld {
     floor.position.y = FLOOR_Y;
     floor.rotation.x = -Math.PI / 2;
     this.#scene.add(floor);
-  }
-
-  #createTemplate() {
-    const outer = new THREE.Mesh(createBoxGeometry(), new THREE.MeshStandardMaterial({ color: 0xeeeeee }));
-    outer.castShadow = true;
-    const inner = new THREE.Mesh(
-      createInnerGeometry(),
-      new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0, metalness: 1, side: THREE.DoubleSide }),
-    );
-    return new THREE.Group().add(inner, outer);
   }
 }

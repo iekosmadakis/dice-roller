@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { FLOOR_Y } from './physics';
 
-const DIE_TOP = FLOOR_Y + 1;
 const INSET = 0.3;
 export const FAR_NDC_Y = -0.2; // dice stay in the lower part of the screen, clear of the controls
 
@@ -20,14 +19,15 @@ function hit(camera, ndcX, ndcY, height) {
 }
 
 /**
- * Invisible walls that keep resting dice fully in view, for the camera's current aspect.
- * Each wall is a point (x, z) and a unit normal (nx, nz) pointing into the play area.
+ * Invisible walls that keep resting dice of the given height fully in view, for the camera's
+ * current aspect. Each wall is a point (x, z) and a unit normal (nx, nz) pointing into the play area.
  */
-export function visibleWalls(camera) {
+export function visibleWalls(camera, dieHeight) {
+  const top = FLOOR_Y + dieHeight;
   // A side of the screen meets the top of a resting die along a straight line.
   const side = (ndcX) => {
-    const a = hit(camera, ndcX, -1, DIE_TOP);
-    const b = hit(camera, ndcX, 0, DIE_TOP);
+    const a = hit(camera, ndcX, -1, top);
+    const b = hit(camera, ndcX, 0, top);
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     const nx = (-ndcX * (a.z - b.z)) / length;
     const nz = (-ndcX * (b.x - a.x)) / length;
@@ -36,7 +36,7 @@ export function visibleWalls(camera) {
 
   return [
     { x: 0, z: hit(camera, 0, -1, FLOOR_Y).z - INSET, nx: 0, nz: -1 },
-    { x: 0, z: hit(camera, 0, FAR_NDC_Y, DIE_TOP).z + INSET, nx: 0, nz: 1 },
+    { x: 0, z: hit(camera, 0, FAR_NDC_Y, top).z + INSET, nx: 0, nz: 1 },
     side(-1),
     side(1),
   ];

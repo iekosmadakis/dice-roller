@@ -247,10 +247,15 @@ canvas {
   padding-bottom: 15px;
 }
 
-.dice-selector label {
+.dice-selector label,
+.selector-label {
   font-weight: 600;
   font-size: 0.9em;
   color: var(--color-text);
+}
+
+.selector-label {
+  min-width: 3.6em;
 }
 
 .dice-selector select {
@@ -261,6 +266,42 @@ canvas {
   color: var(--color-text);
   cursor: pointer;
   font-size: 0.9em;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatch span {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-control);
+  border-radius: 50%;
+}
+
+.swatch input:checked + span {
+  box-shadow: 0 0 0 2px var(--color-ui-bg), 0 0 0 4px var(--color-text);
+}
+
+.swatch input:focus-visible + span {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 5px;
 }
 
 .ui-controls {
@@ -460,6 +501,11 @@ input:focus-visible + .slider {
   color: var(--color-accent);
 }
 
+.history-dice {
+  color: var(--color-muted);
+  font-weight: normal;
+}
+
 .history-timestamp {
   color: var(--color-muted);
   font-size: 0.8em;
@@ -519,14 +565,8 @@ input:focus-visible + .slider {
     padding: 5px;
   }
   
-  .selector-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  
   .dice-selector select {
-    width: 100%;
+    flex: 1;
     padding: 10px 12px;
   }
   

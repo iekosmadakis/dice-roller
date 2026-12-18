@@ -31,7 +31,13 @@ export default function RollHistory({ entries, onClear }) {
           <ul className="history-list">
             {entries.map((entry) => (
               <li key={entry.id} className="history-item">
-                <span className="history-result">{formatRoll(entry.values)}</span>
+                <span className="history-result">
+                  <span className="history-dice">
+                    {entry.values.length}
+                    {entry.type}
+                  </span>{' '}
+                  {formatRoll(entry.values)}
+                </span>
                 <time className="history-timestamp" dateTime={new Date(entry.time).toISOString()}>
                   {formatTime(entry.time, today)}
                 </time>

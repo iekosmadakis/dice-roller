@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import DiceCanvas from './components/DiceCanvas';
 import RollControls from './components/RollControls';
 import SettingsPanel from './components/SettingsPanel';
+import { DICE_COLORS } from './dice/colors';
+import { DIE_TYPES, MAX_DICE } from './dice/shapes';
 import { useHotkey } from './hooks/useHotkey';
+import { useImpactFeedback } from './hooks/useImpactFeedback';
 import { useShake } from './hooks/useShake';
 import { useStoredState } from './hooks/useStoredState';
 import { useTheme } from './hooks/useTheme';
@@ -15,10 +18,14 @@ export default function App() {
   const dice = useRef(null);
   // History records rolls the user starts, not the throw shown on load.
   const userRoll = useRef(false);
-  const [diceCount, setDiceCount] = useStoredState('diceCount', 2);
+  const [diceType, setDiceType] = useStoredState('diceType', 'd6', (type) => DIE_TYPES.includes(type));
+  const [diceCount, setDiceCount] = useStoredState('diceCount', 2, (n) => Number.isInteger(n) && n >= 1 && n <= MAX_DICE);
+  const [diceColor, setDiceColor] = useStoredState('diceColor', 'white', (color) => Object.hasOwn(DICE_COLORS, color));
   const [theme, setTheme] = useTheme();
+  const [sound, setSound] = useStoredState('sound', true);
+  const onImpact = useImpactFeedback(sound);
   const [keepHistory, setKeepHistory] = useStoredState('keepHistory', false);
-  const [history, setHistory] = useStoredState('history', []);
+  const [history, setHistory] = useStoredState('history', [], Array.isArray);
   const [panelOpen, setPanelOpen] = useStoredState('panelOpen', true);
   const [score, setScore] = useState('');
 
@@ -29,15 +36,18 @@ export default function App() {
   const shake = useShake(roll);
   useHotkey('Space', roll);
 
-  const handleDiceCount = (count) => {
+  // Changing the dice throws them.
+  const changeDice = (setter) => (value) => {
     userRoll.current = true;
-    setDiceCount(count);
+    setter(value);
   };
 
   const handleResult = (values) => {
     setScore(formatRoll(values));
     if (keepHistory && userRoll.current) {
-      setHistory((entries) => [{ id: (entries[0]?.id ?? 0) + 1, values, time: Date.now() }, ...entries].slice(0, MAX_HISTORY));
+      setHistory((entries) =>
+        [{ id: (entries[0]?.id ?? 0) + 1, type: diceType, values, time: Date.now() }, ...entries].slice(0, MAX_HISTORY),
+      );
     }
     userRoll.current = false;
   };
@@ -50,7 +60,15 @@ export default function App() {
   return (
     <div className="App">
       <div className="dice-roller">
-        <DiceCanvas ref={dice} diceCount={diceCount} onRoll={() => setScore('')} onResult={handleResult} />
+        <DiceCanvas
+          ref={dice}
+          type={diceType}
+          count={diceCount}
+          color={diceColor}
+          onRoll={() => setScore('')}
+          onResult={handleResult}
+          onImpact={onImpact}
+        />
 
         <header className="app-header">
           <div className="app-logo">
@@ -67,9 +85,15 @@ export default function App() {
           open={panelOpen}
           onToggle={() => setPanelOpen(!panelOpen)}
           diceCount={diceCount}
-          onDiceCountChange={handleDiceCount}
+          onDiceCountChange={changeDice(setDiceCount)}
+          diceType={diceType}
+          onDiceTypeChange={changeDice(setDiceType)}
+          diceColor={diceColor}
+          onDiceColorChange={setDiceColor}
           theme={theme}
           onThemeChange={setTheme}
+          sound={sound}
+          onSoundChange={setSound}
           keepHistory={keepHistory}
           onKeepHistoryChange={handleKeepHistory}
           history={history}

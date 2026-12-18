@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useStoredState } from './useStoredState';
 
+const THEMES = ['system', 'light', 'dark'];
 const prefersDark = matchMedia('(prefers-color-scheme: dark)');
 
 /**
@@ -8,7 +9,7 @@ const prefersDark = matchMedia('(prefers-color-scheme: dark)');
  * A script in index.html applies the saved choice before the first paint.
  */
 export function useTheme() {
-  const [theme, setTheme] = useStoredState('theme', 'system');
+  const [theme, setTheme] = useStoredState('theme', 'system', (value) => THEMES.includes(value));
 
   useEffect(() => {
     const apply = () => {
