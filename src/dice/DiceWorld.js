@@ -32,7 +32,6 @@ export class DiceWorld {
 
     this.resize();
     window.addEventListener('resize', this.resize);
-    this.#frame = requestAnimationFrame(this.#animate);
   }
 
   setDiceCount(count) {
@@ -43,11 +42,13 @@ export class DiceWorld {
       this.#scene.add(mesh);
       this.#meshes.push(mesh);
     }
+    this.#requestFrame();
   }
 
   roll() {
     this.#callbacks.onRoll?.();
     this.#physics.roll();
+    this.#requestFrame();
   }
 
   resize = () => {
@@ -56,6 +57,7 @@ export class DiceWorld {
     this.#camera.updateProjectionMatrix();
     this.#renderer.setSize(width, height);
     this.#physics.setWalls(visibleWalls(this.#camera));
+    this.#requestFrame();
   };
 
   dispose() {
@@ -73,26 +75,30 @@ export class DiceWorld {
     this.#renderer.dispose();
   }
 
+  // Frames run only while dice move, plus one after any other change.
+  #requestFrame() {
+    this.#frame ||= requestAnimationFrame(this.#animate);
+  }
+
   #animate = (time) => {
+    this.#frame = 0;
     if (this.#lastTime !== null) this.#physics.advance((time - this.#lastTime) / 1000);
-    this.#lastTime = time;
     this.#physics.bodies.forEach((body, i) => {
       this.#meshes[i].position.copy(body.position);
       this.#meshes[i].quaternion.copy(body.quaternion);
     });
     this.#renderer.render(this.#scene, this.#camera);
-    this.#frame = requestAnimationFrame(this.#animate);
+
+    if (this.#physics.idle) {
+      this.#lastTime = null;
+    } else {
+      this.#lastTime = time;
+      this.#requestFrame();
+    }
   };
 
   #addLights() {
-    this.#scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-
-    const top = new THREE.PointLight(0xffffff, 0.5);
-    top.position.set(10, 15, 0);
-    top.castShadow = true;
-    top.shadow.mapSize.set(2048, 2048);
-    top.shadow.camera.near = 5;
-    top.shadow.camera.far = 400;
+    const ambient = new THREE.AmbientLight(0xffffff, 0.5);
 
     const front = new THREE.DirectionalLight(0xffffff, 1.6);
     front.position.set(0, 5, 10);
@@ -100,7 +106,16 @@ export class DiceWorld {
     const side = new THREE.DirectionalLight(0xffffff, 1.4);
     side.position.set(10, 5, 0);
 
-    this.#scene.add(top, front, side);
+    // Casts the floor shadow only. Its map covers the floor where dice can land.
+    const caster = new THREE.DirectionalLight(0xffffff, 0);
+    caster.position.set(10, 15, 0);
+    caster.target.position.set(0, FLOOR_Y, 0);
+    caster.castShadow = true;
+    caster.shadow.mapSize.set(512, 1024);
+    Object.assign(caster.shadow.camera, { left: -8, right: 8, bottom: -20, top: 20, near: 1, far: 60 });
+    caster.shadow.camera.updateProjectionMatrix();
+
+    this.#scene.add(ambient, front, side, caster, caster.target);
   }
 
   #addFloor() {

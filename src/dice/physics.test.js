@@ -56,6 +56,7 @@ describe('DicePhysics', () => {
       rollUntilDone(physics);
       for (let s = 0; s < 60; s++) physics.step(); // a resting roll reports nothing more
 
+      expect(physics.idle).toBe(true);
       expect(results).toHaveLength(1);
       expect(results[0]).toEqual(physics.bodies.map((body) => readFace(body.quaternion).value));
       if (physics.bodies.some((body) => readFace(body.quaternion).tilt > TILT_LIMIT)) leaning++;

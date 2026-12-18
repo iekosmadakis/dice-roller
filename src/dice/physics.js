@@ -64,6 +64,11 @@ export class DicePhysics {
     return this.#rolling;
   }
 
+  /** True once a roll has ended and every die is at rest. */
+  get idle() {
+    return !this.#rolling && this.bodies.every((body) => body.sleepState === CANNON.Body.SLEEPING);
+  }
+
   /** Vertical walls, each a point (x, z) and a unit normal (nx, nz) pointing into the play area. */
   setWalls(walls) {
     walls.forEach(({ x, z, nx, nz }, i) => {
