@@ -26,5 +26,5 @@ export default function DiceCanvas({ ref, diceCount, onRoll, onResult }) {
 
   useImperativeHandle(ref, () => ({ roll: () => worldRef.current?.roll() }), []);
 
-  return <canvas ref={canvasRef} />;
+  return <canvas ref={canvasRef} aria-hidden="true" />;
 }

@@ -4,8 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="A 3D dice rolling application with realistic physics">
-    <meta name="theme-color" content="#273e9a">
+    <meta name="theme-color" content="#dddddd">
     <title>3D Dice Roller</title>
+    <script>
+      // Apply the saved or system theme before the first paint (kept in sync by useTheme).
+      {
+        let saved;
+        try {
+          saved = JSON.parse(localStorage.getItem('theme'));
+        } catch {}
+        const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#1a1a1a' : '#dddddd';
+      }
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   </head>
