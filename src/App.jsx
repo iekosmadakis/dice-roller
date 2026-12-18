@@ -23,7 +23,7 @@ export default function App() {
   }, [darkTheme]);
 
   const roll = () => dice.current?.roll();
-  useShake(roll);
+  const shake = useShake(roll);
 
   const handleResult = (values) => {
     const result = formatScore(values);
@@ -66,7 +66,7 @@ export default function App() {
           history={history}
         />
 
-        <RollControls score={score} onRoll={roll} />
+        <RollControls score={score} onRoll={roll} shake={shake.status} onEnableShake={shake.enable} />
       </div>
     </div>
   );

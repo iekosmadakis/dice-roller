@@ -292,6 +292,17 @@ canvas {
   text-align: center;
 }
 
+.ui-controls .shake-enable,
+.ui-controls .shake-enable:hover {
+  background: none;
+  color: inherit;
+  font-size: 0.9em;
+  font-weight: normal;
+  text-decoration: underline;
+  padding: 0.5em;
+  margin: 0;
+}
+
 .theme-control {
   padding-top: 6px;
   padding-bottom: 6px;
