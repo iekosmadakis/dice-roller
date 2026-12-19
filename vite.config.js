@@ -44,4 +44,7 @@ export default defineConfig({
       },
     },
   },
+  test: {
+    testTimeout: 20000, // tests that simulate many throws take a few seconds, more on a busy machine
+  },
 });
