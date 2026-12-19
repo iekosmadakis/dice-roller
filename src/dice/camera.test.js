@@ -39,7 +39,7 @@ function expectInView({ maxX, minY, maxY }, dice) {
 }
 
 describe('visibleWalls', () => {
-  it.each(viewports)('keeps the most dice of each type on screen, below the controls, on a %s', (_, size) => {
+  it.each(viewports)('keeps the most dice of each type on screen, below the controls, however hard thrown, on a %s', (_, size) => {
     const camera = cameraFor(size);
     for (const type of DIE_TYPES) {
       const physics = new DicePhysics({ random: seeded(size[0] + DICE[type].sides) });
@@ -47,7 +47,7 @@ describe('visibleWalls', () => {
       physics.setDice(Array(MAX_DICE).fill(type));
       const seen = { maxX: 0, minY: 0, maxY: -1 };
       for (let i = 0; i < 30; i++) {
-        physics.roll();
+        physics.roll((i % 3) / 2); // gentle, usual and hard throws
         rollUntilDone(physics);
         onScreen(physics, camera, seen);
       }

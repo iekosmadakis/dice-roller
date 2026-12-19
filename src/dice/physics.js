@@ -176,22 +176,36 @@ export class DicePhysics {
     return body;
   }
 
-  roll() {
+  /** Throws the dice from the hand: strength from 0 (gentle) to 1 (hard), 0.5 being the usual throw. */
+  roll(strength = 0.5) {
     const r = this.#random;
-    const spacing = 2 * Math.max(...this.types.map((type) => DICE[type].radius)) + 0.1;
-    this.bodies.forEach((body, i) => {
-      body.velocity.setZero();
-      body.angularVelocity.setZero();
-      // Two columns, thrown with some scatter, so the dice land apart.
-      body.position.set(3, Math.floor(i / 2) * spacing + 2, ((i % 2) - 0.5) * spacing);
+    this.#toHand();
+    this.bodies.forEach((body) => {
       turnRandomly(body.quaternion, r);
-      const force = 3 + 5 * r();
+      const force = (3 + 5 * r()) * (0.6 + 0.8 * strength);
       body.applyImpulse(new CANNON.Vec3(-force, force, 3 * (r() - 0.5)), new CANNON.Vec3(0, 0, 0.2));
     });
     this.#keepPoses(); // the dice jump to the throw, rather than being drawn on their way to it
     this.#rolling = true;
     this.#rollTime = 0;
     this.#nudges = 0;
+  }
+
+  /** Takes the dice off the table into the hand, still until thrown. A roll under way ends without a result. */
+  pickUp() {
+    this.#toHand();
+    this.bodies.forEach((body) => body.sleep());
+    this.#rolling = false;
+  }
+
+  // The dice to where they're thrown from, above the side of the table: two columns, so they land apart.
+  #toHand() {
+    const spacing = 2 * Math.max(...this.types.map((type) => DICE[type].radius)) + 0.1;
+    this.bodies.forEach((body, i) => {
+      body.velocity.setZero();
+      body.angularVelocity.setZero();
+      body.position.set(3, Math.floor(i / 2) * spacing + 2, ((i % 2) - 0.5) * spacing);
+    });
   }
 
   /** Advances the simulation by real elapsed seconds, in fixed steps, at real-life speed. */

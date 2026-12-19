@@ -36,7 +36,14 @@ export default function DiceCanvas({ ref, dice, color, onRoll, onResult, onImpac
     worldRef.current.roll();
   }, []);
 
-  useImperativeHandle(ref, () => ({ roll: () => worldRef.current?.roll() }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      roll: (strength) => worldRef.current?.roll(strength),
+      pickUp: () => worldRef.current?.pickUp(),
+    }),
+    [],
+  );
 
   return <canvas ref={canvasRef} aria-hidden="true" />;
 }

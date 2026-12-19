@@ -41,7 +41,7 @@ describe('readFace', () => {
 });
 
 describe('DicePhysics', () => {
-  it.each(DIE_TYPES)('ends every roll of 1 to 6 %s with one fair result', (type) => {
+  it.each(DIE_TYPES)('ends every roll of 1 to 6 %s, gentle to hard, with one fair result', (type) => {
     const { sides } = DICE[type];
     const results = [];
     const physics = new DicePhysics({ random: seeded(sides), onResult: (values) => results.push(values) });
@@ -52,7 +52,7 @@ describe('DicePhysics', () => {
     for (let i = 0; i < rolls; i++) {
       physics.setDice(Array((i % 6) + 1).fill(type));
       results.length = 0;
-      physics.roll();
+      physics.roll((i % 5) / 4); // every strength, with all counts of dice
       rollUntilDone(physics);
       for (let s = 0; s < 60; s++) physics.step(); // a finished roll reports nothing more
 
@@ -101,6 +101,40 @@ describe('DicePhysics', () => {
     physics.roll();
     for (let s = 0; s < 20; s++) physics.step();
     physics.roll();
+    rollUntilDone(physics);
+    expect(results).toHaveLength(1);
+  });
+
+  it('throws harder at a higher strength: a hard throw over twice as fast as a gentle one', () => {
+    const [gentle, usual, hard] = [0, 0.5, 1].map((strength) => {
+      const physics = new DicePhysics({ random: seeded(12) });
+      physics.setDice(['d6', 'd20']);
+      physics.roll(strength);
+      return physics.bodies.map((body) => body.velocity.length());
+    });
+    gentle.forEach((speed, i) => {
+      expect(usual[i]).toBeGreaterThan(speed);
+      expect(hard[i]).toBeGreaterThan(2 * speed);
+    });
+  });
+
+  it('picks the dice up, ending a roll under way without a result, and throws them from the hand', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(13), onResult: (values) => results.push(values) });
+    physics.setWalls(BOX);
+    physics.setDice(['d6', 'd8']);
+    physics.roll();
+    for (let s = 0; s < 10; s++) physics.step();
+
+    physics.pickUp();
+    expect(physics.idle).toBe(true);
+    const held = physics.bodies.map(({ position }) => position.clone());
+    expect(held.every(({ y }) => y > FLOOR_Y + 5)).toBe(true); // off the table
+    for (let s = 0; s < 120; s++) physics.step();
+    expect(physics.bodies.map(({ position }) => position)).toEqual(held);
+    expect(results).toHaveLength(0);
+
+    physics.roll(1);
     rollUntilDone(physics);
     expect(results).toHaveLength(1);
   });

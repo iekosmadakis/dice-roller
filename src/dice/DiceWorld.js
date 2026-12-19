@@ -22,6 +22,7 @@ export class DiceWorld {
   #models = new Map(); // by type of die
   #color = DICE_COLORS.white;
   #meshes = [];
+  #held = false; // the dice are in the hand, out of sight, until thrown
   #frame = 0;
   #lastTime = null;
 
@@ -49,9 +50,10 @@ export class DiceWorld {
     canvas.addEventListener('webglcontextrestored', this.#restore);
   }
 
-  /** Sets the dice on the table, by type: see DicePhysics.setDice. */
+  /** Sets the dice on the table, or in the hand while it holds them, by type: see DicePhysics.setDice. */
   setDice(types) {
     this.#physics.setDice(types);
+    if (this.#held) this.#physics.pickUp();
     while (this.#meshes.length) this.#scene.remove(this.#meshes.pop());
     for (const [type, model] of this.#models) {
       if (!types.includes(type)) {
@@ -65,6 +67,7 @@ export class DiceWorld {
       }
       const mesh = this.#models.get(type).object.clone();
       mesh.traverse((part) => part.layers.enable(CONTACT_LAYER));
+      mesh.visible = !this.#held;
       this.#scene.add(mesh);
       this.#meshes.push(mesh);
     }
@@ -79,10 +82,24 @@ export class DiceWorld {
     this.#requestFrame();
   }
 
-  roll() {
+  /** Throws the dice: strength from 0 (gentle) to 1 (hard), 0.5 being the usual throw. */
+  roll(strength) {
+    this.#show(true);
     this.#callbacks.onRoll?.();
-    this.#physics.roll();
+    this.#physics.roll(strength);
     this.#requestFrame();
+  }
+
+  /** Picks the dice up off the table into the hand, out of sight, as they're shaken; roll() throws them. */
+  pickUp() {
+    this.#physics.pickUp();
+    this.#show(false);
+    this.#requestFrame();
+  }
+
+  #show(visible) {
+    this.#held = !visible;
+    this.#meshes.forEach((mesh) => (mesh.visible = visible));
   }
 
   resize = () => {

@@ -6,7 +6,7 @@ import SettingsPanel from './components/SettingsPanel';
 import { DICE_COLORS } from './dice/colors';
 import { MAX_DICE } from './dice/shapes';
 import { useHotkey } from './hooks/useHotkey';
-import { useImpactFeedback } from './hooks/useImpactFeedback';
+import { rattle, useImpactFeedback } from './hooks/useImpactFeedback';
 import { useShake } from './hooks/useShake';
 import { load, useStoredState } from './hooks/useStoredState';
 import { useTheme } from './hooks/useTheme';
@@ -36,12 +36,23 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false); // closed on every visit, unlike the saved settings
   const [score, setScore] = useState('');
 
-  const roll = () => {
+  // strength: from 0 (gentle) to 1 (hard); the button's and Space's throw is the usual one.
+  const roll = (strength) => {
     userRoll.current = true;
-    diceCanvas.current?.roll();
+    diceCanvas.current?.roll(strength);
   };
-  const shake = useShake(roll);
-  useHotkey('Space', roll);
+  // Shaking the device shakes the dice in the hand; they're thrown when it stops, as hard as the shake.
+  const shake = useShake({
+    onStart: () => {
+      setScore('');
+      diceCanvas.current?.pickUp();
+    },
+    onRattle: (strength) => {
+      if (sound) rattle(strength, dice.length);
+    },
+    onThrow: roll,
+  });
+  useHotkey('Space', () => roll());
 
   // New dice are put on the table, not thrown, so the score no longer applies.
   const changeDice = (newDice) => {
@@ -105,7 +116,7 @@ export default function App() {
         onClearHistory={() => setHistory([])}
       />
 
-      <RollControls score={score} onRoll={roll} shake={shake.status} onEnableShake={shake.enable} />
+      <RollControls score={score} onRoll={() => roll()} shake={shake.status} onEnableShake={shake.enable} />
     </div>
   );
 }
