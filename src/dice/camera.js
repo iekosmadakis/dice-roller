@@ -41,3 +41,11 @@ export function visibleWalls(camera, dieHeight) {
     side(1),
   ];
 }
+
+/** The rectangle around the floor inside walls from visibleWalls: { minX, maxX, minZ, maxZ }. */
+export function wallBounds(walls) {
+  const [near, far, ...sides] = walls;
+  // Where each side wall meets the near and far walls.
+  const xs = sides.flatMap(({ x, z, nx, nz }) => [near.z, far.z].map((at) => x - (nz * (at - z)) / nx));
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: far.z, maxZ: near.z };
+}

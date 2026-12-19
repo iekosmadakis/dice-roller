@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createCamera, visibleWalls } from './camera';
+import { createCamera, visibleWalls, wallBounds } from './camera';
 import { DICE_COLORS } from './colors';
+import { CONTACT_LAYER, ContactShadow } from './contactShadow';
 import { createDieModel } from './models';
 import { DicePhysics, FLOOR_Y } from './physics';
 import { DICE } from './shapes';
@@ -17,6 +18,7 @@ export class DiceWorld {
   #camera = createCamera();
   #physics;
   #reflections = null;
+  #contact = new ContactShadow(FLOOR_Y);
   #model = null;
   #color = DICE_COLORS.white;
   #meshes = [];
@@ -32,12 +34,14 @@ export class DiceWorld {
 
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
     this.#renderer.shadowMap.enabled = true;
+    this.#renderer.shadowMap.autoUpdate = false; // drawn once a frame, not again for the contact shadow
     this.#renderer.toneMapping = THREE.NeutralToneMapping; // highlights roll off without shifting the dice's colours
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.#addReflections();
     this.#addLights();
     this.#addFloor();
+    this.#scene.add(this.#contact.mesh);
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -56,6 +60,7 @@ export class DiceWorld {
     while (this.#meshes.length > count) this.#scene.remove(this.#meshes.pop());
     while (this.#meshes.length < count) {
       const mesh = this.#model.object.clone();
+      mesh.traverse((part) => part.layers.enable(CONTACT_LAYER));
       this.#scene.add(mesh);
       this.#meshes.push(mesh);
     }
@@ -90,6 +95,7 @@ export class DiceWorld {
     this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#restore);
     this.#model?.dispose();
     this.#reflections.dispose();
+    this.#contact.dispose();
     this.#scene.traverse((object) => {
       object.geometry?.dispose();
       object.material?.dispose();
@@ -100,7 +106,9 @@ export class DiceWorld {
 
   // Walls that keep resting dice of the current type in view.
   #updateWalls() {
-    this.#physics.setWalls(visibleWalls(this.#camera, DICE[this.#physics.type].height));
+    const walls = visibleWalls(this.#camera, DICE[this.#physics.type].height);
+    this.#physics.setWalls(walls);
+    this.#contact.setArea(wallBounds(walls));
   }
 
   // Frames run only while dice move, plus one after any other change.
@@ -118,6 +126,8 @@ export class DiceWorld {
     this.#frame = 0;
     if (this.#lastTime !== null) this.#physics.advance((time - this.#lastTime) / 1000);
     this.#meshes.forEach((mesh, i) => this.#physics.drawPose(i, mesh.position, mesh.quaternion));
+    this.#contact.update(this.#renderer, this.#scene);
+    this.#renderer.shadowMap.needsUpdate = true;
     this.#renderer.render(this.#scene, this.#camera);
 
     if (this.#physics.idle) {
@@ -146,6 +156,7 @@ export class DiceWorld {
     lamp.position.set(10, 15, 0);
     lamp.target.position.set(0, FLOOR_Y, 0);
     lamp.castShadow = true;
+    lamp.shadow.radius = 3; // soft-edged, as from a lamp rather than a point
     // The shadow map covers the floor where dice can land.
     lamp.shadow.mapSize.set(512, 1024);
     Object.assign(lamp.shadow.camera, { left: -8, right: 8, bottom: -20, top: 20, near: 1, far: 60 });
@@ -159,7 +170,7 @@ export class DiceWorld {
   }
 
   #addFloor() {
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShadowMaterial({ opacity: 0.1 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShadowMaterial({ opacity: 0.35 }));
     floor.receiveShadow = true;
     floor.position.y = FLOOR_Y;
     floor.rotation.x = -Math.PI / 2;
