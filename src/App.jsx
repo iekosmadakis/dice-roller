@@ -83,6 +83,10 @@ export default function App() {
           dice={dice}
           color={diceColor}
           onRoll={() => setScore('')}
+          onHold={() => {
+            userRoll.current = true;
+            setScore('');
+          }}
           onResult={handleResult}
           onImpact={onImpact}
         />

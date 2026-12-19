@@ -12,22 +12,23 @@ export function createCamera() {
   return camera;
 }
 
-// Where the ray through a screen point (normalised device coordinates) reaches a given height.
-function hit(camera, ndcX, ndcY, height) {
+/** Where the ray through a screen point (normalised device coordinates) reaches a given height. */
+export function pointAt(camera, ndcX, ndcY, height) {
   const direction = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
   return camera.position.clone().addScaledVector(direction, (height - camera.position.y) / direction.y);
 }
 
 /**
- * Invisible walls that keep resting dice of the given height fully in view, for the camera's
- * current aspect. Each wall is a point (x, z) and a unit normal (nx, nz) pointing into the play area.
+ * Invisible walls that keep dice reaching up to the given height above the table fully in view, for
+ * the camera's current aspect. Each wall is a point (x, z) and a unit normal (nx, nz) pointing into
+ * the play area.
  */
 export function visibleWalls(camera, dieHeight) {
   const top = FLOOR_Y + dieHeight;
-  // A side of the screen meets the top of a resting die along a straight line.
+  // A side of the screen meets the top of a die along a straight line.
   const side = (ndcX) => {
-    const a = hit(camera, ndcX, -1, top);
-    const b = hit(camera, ndcX, 0, top);
+    const a = pointAt(camera, ndcX, -1, top);
+    const b = pointAt(camera, ndcX, 0, top);
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     const nx = (-ndcX * (a.z - b.z)) / length;
     const nz = (-ndcX * (b.x - a.x)) / length;
@@ -35,8 +36,8 @@ export function visibleWalls(camera, dieHeight) {
   };
 
   return [
-    { x: 0, z: hit(camera, 0, -1, FLOOR_Y).z - INSET, nx: 0, nz: -1 },
-    { x: 0, z: hit(camera, 0, FAR_NDC_Y, top).z + INSET, nx: 0, nz: 1 },
+    { x: 0, z: pointAt(camera, 0, -1, FLOOR_Y).z - INSET, nx: 0, nz: -1 },
+    { x: 0, z: pointAt(camera, 0, FAR_NDC_Y, top).z + INSET, nx: 0, nz: 1 },
     side(-1),
     side(1),
   ];

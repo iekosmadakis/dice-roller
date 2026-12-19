@@ -70,6 +70,12 @@ canvas {
   position: absolute;
   top: 0;
   left: 0;
+  touch-action: none; /* a drag on the table picks the dice up, rather than scrolling or zooming */
+  cursor: grab;
+}
+
+canvas:active {
+  cursor: grabbing;
 }
 
 .app-header {

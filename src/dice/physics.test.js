@@ -1,6 +1,6 @@
 import * as CANNON from 'cannon-es';
 import { describe, expect, it } from 'vitest';
-import { DicePhysics, FLOOR_Y, readFace, SPEED, STEP, TILT_LIMIT } from './physics';
+import { DicePhysics, FLOOR_Y, HAND_HEIGHT, readFace, SPEED, STEP, TILT_LIMIT } from './physics';
 import { DICE, DIE_TYPES } from './shapes';
 import { rollUntilDone, seeded } from './test-utils';
 
@@ -14,13 +14,14 @@ function upwards([x, y, z]) {
 // Chi-squared values with a 0.1% chance of being exceeded by a fair die, by degrees of freedom.
 const CHI2_LIMIT = { 3: 16.27, 5: 20.52, 7: 24.32, 9: 27.88, 11: 31.26, 19: 43.82 };
 
-// Walls around a table 8 units wide and 6 deep.
-const BOX = [
-  { x: -4, z: 0, nx: 1, nz: 0 },
-  { x: 4, z: 0, nx: -1, nz: 0 },
-  { x: 0, z: -3, nx: 0, nz: 1 },
-  { x: 0, z: 3, nx: 0, nz: -1 },
+// Walls around a table this wide and deep, its middle at (0, 0).
+const box = (width, depth) => [
+  { x: -width / 2, z: 0, nx: 1, nz: 0 },
+  { x: width / 2, z: 0, nx: -1, nz: 0 },
+  { x: 0, z: -depth / 2, nx: 0, nz: 1 },
+  { x: 0, z: depth / 2, nx: 0, nz: -1 },
 ];
+const BOX = box(8, 6);
 
 describe('readFace', () => {
   it.each(DIE_TYPES)('reads every value of a %s lying flat', (type) => {
@@ -137,6 +138,118 @@ describe('DicePhysics', () => {
     physics.roll(1);
     rollUntilDone(physics);
     expect(results).toHaveLength(1);
+  });
+
+  it.each(DIE_TYPES)('ends every flick of 1 to 6 %s, from a drop to a hard flick, with one fair result', (type) => {
+    const { sides } = DICE[type];
+    const results = [];
+    const r = seeded(100 + sides);
+    const physics = new DicePhysics({ random: seeded(sides), onResult: (values) => results.push(values) });
+    physics.setWalls(BOX);
+    const tally = new Array(sides + 1).fill(0);
+    for (let i = 0; i < 120; i++) {
+      physics.setDice(Array((i % 6) + 1).fill(type));
+      results.length = 0;
+      physics.hold(6 * r() - 3, 4 * r() - 2);
+      for (let s = 0; s < 10; s++) physics.step();
+      const [speed, angle] = [[0, 4, 10, 25][i % 4], 2 * Math.PI * r()];
+      physics.release(speed * Math.cos(angle), speed * Math.sin(angle));
+      rollUntilDone(physics);
+      expect(results).toHaveLength(1);
+      results[0].forEach((value) => tally[value]++);
+    }
+    const expected = tally.reduce((a, b) => a + b) / sides;
+    const chi2 = tally.slice(1).reduce((sum, count) => sum + (count - expected) ** 2 / expected, 0);
+    expect(chi2).toBeLessThan(CHI2_LIMIT[sides - 1]);
+  });
+
+  it('picks the dice up from where they lie into a hand above the table, following it inside its walls', () => {
+    const hits = [];
+    const physics = new DicePhysics({ random: seeded(14), onImpact: (speed, surface) => hits.push(surface) });
+    // The hand is kept further in than the dice on the table, as on screen, where dice held higher look bigger.
+    physics.setWalls(box(12, 10), box(10, 8));
+    physics.setDice(['d4', 'd6', 'd8', 'd10', 'd12', 'd20']);
+    for (let s = 0; s < 600 && !physics.idle; s++) physics.step();
+    const lying = physics.bodies.map(({ position }) => position.clone());
+    const middle = () => ['x', 'z'].map((axis) => physics.bodies.reduce((sum, body) => sum + body.position[axis], 0) / 6);
+
+    hits.length = 0;
+    physics.hold(0, 0);
+    expect(physics.holding).toBe(true);
+    expect(physics.idle).toBe(false);
+    physics.bodies.forEach(({ position }, i) => expect(position.distanceTo(lying[i])).toBe(0));
+    for (let s = 0; s < 60; s++) physics.step();
+    expect(physics.bodies.every(({ position }) => Math.abs(position.y - FLOOR_Y - HAND_HEIGHT) < 0.05)).toBe(true);
+    expect(physics.bodies.every(({ velocity }) => velocity.length() < 0.05)).toBe(true);
+    expect(hits).toEqual([]); // they come to the hand together, clear of each other
+
+    physics.moveHand(1, -0.5);
+    for (let s = 0; s < 60; s++) physics.step();
+    const [x, z] = middle();
+    expect(x).toBeCloseTo(1, 1);
+    expect(z).toBeCloseTo(-0.5, 1);
+
+    for (const [toX, toZ] of [[100, 100], [-100, -100]]) {
+      physics.moveHand(toX, toZ);
+      for (let s = 0; s < 60; s++) physics.step();
+      physics.bodies.forEach(({ position }, i) => {
+        const { radius } = DICE[physics.types[i]];
+        expect(Math.abs(position.x)).toBeLessThan(5 - radius);
+        expect(Math.abs(position.z)).toBeLessThan(4 - radius);
+      });
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('throws the dice the way the hand flicks them, and drops them when let go without a flick', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(15), onResult: (values) => results.push(values) });
+    physics.setWalls(BOX);
+    physics.setDice(['d6', 'd6']);
+    physics.hold(-2, 0);
+    for (let s = 0; s < 10; s++) physics.step();
+    physics.release(10, 0);
+    expect(physics.holding).toBe(false);
+    expect(physics.rolling).toBe(true);
+    for (const { velocity } of physics.bodies) {
+      expect(velocity.x).toBeGreaterThan(8);
+      expect(Math.abs(velocity.z)).toBeLessThan(0.01);
+    }
+    rollUntilDone(physics);
+    expect(results).toHaveLength(1);
+
+    physics.hold(0, 0);
+    for (let s = 0; s < 10; s++) physics.step();
+    physics.release(0, 0);
+    for (const { velocity } of physics.bodies) expect(Math.hypot(velocity.x, velocity.z)).toBe(0);
+    rollUntilDone(physics);
+    expect(results).toHaveLength(2);
+  });
+
+  it('turns each die at random as it leaves the hand, so the face it showed there decides nothing', () => {
+    const physics = new DicePhysics({ random: seeded(16) });
+    physics.setWalls(BOX);
+    physics.setDice(['d6']);
+    let same = 0;
+    for (let i = 0; i < 120; i++) {
+      physics.hold(0, 0);
+      for (let s = 0; s < 5; s++) physics.step();
+      const shown = readFace(physics.bodies[0].quaternion, 'd6').value;
+      physics.release(0, 0);
+      if (readFace(physics.bodies[0].quaternion, 'd6').value === shown) same++;
+    }
+    expect(same).toBeGreaterThan(8); // a sixth of 120 is 20
+    expect(same).toBeLessThan(35);
+  });
+
+  it('lets go of the dice, thrown or not, when they are thrown, picked up or changed', () => {
+    const physics = new DicePhysics({ random: seeded(17) });
+    physics.setDice(['d6']);
+    for (const end of [() => physics.roll(), () => physics.pickUp(), () => physics.setDice(['d8'])]) {
+      physics.hold(0, 0);
+      end();
+      expect(physics.holding).toBe(false);
+    }
   });
 
   it('reports impacts with the floor, walls and other dice while the dice land, and none once they rest', () => {

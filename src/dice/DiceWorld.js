@@ -1,15 +1,25 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createCamera, visibleWalls, wallBounds } from './camera';
+import { createCamera, pointAt, visibleWalls, wallBounds } from './camera';
 import { DICE_COLORS } from './colors';
 import { CONTACT_LAYER, ContactShadow } from './contactShadow';
 import { createDieModel } from './models';
-import { DicePhysics, FLOOR_Y } from './physics';
+import { DicePhysics, FLOOR_Y, HAND_HEIGHT, SPEED } from './physics';
 import { DICE } from './shapes';
 
+const DRAG_START = 8; // CSS pixels a pointer moves before it picks the dice up, so a tap doesn't
+const FLICK_TIME = 100; // milliseconds of a pointer's latest moves that make the flick it lets go with
+
+// Drops the moves from before the flick time up to a given time, all but the last, where the flick starts.
+function trim(moves, time) {
+  while (moves.length > 1 && moves[1].time <= time - FLICK_TIME) moves.shift();
+}
+
 /**
- * Three.js rendering of the dice physics, created once per canvas. Callbacks: onRoll() when a throw
- * starts, onResult(values, types) once per throw, onImpact(speed, surface, delay) when a die hits something.
+ * Three.js rendering of the dice physics, created once per canvas. Dragging on it picks the dice up
+ * in a hand, and letting go flicks them. Callbacks: onRoll() when a throw starts, onHold() when the
+ * dice are picked up, onResult(values, types) once per throw, onImpact(speed, surface, delay) when a
+ * die hits something.
  */
 export class DiceWorld {
   #callbacks;
@@ -23,6 +33,7 @@ export class DiceWorld {
   #color = DICE_COLORS.white;
   #meshes = [];
   #held = false; // the dice are in the hand, out of sight, until thrown
+  #drag = null; // the pointer down: { id, x, y } where it went down, and once it holds the dice, its latest moves
   #frame = 0;
   #lastTime = null;
 
@@ -48,6 +59,10 @@ export class DiceWorld {
     window.addEventListener('resize', this.resize);
     // Phones can take the GPU from a page in the background; draw again when it's back.
     canvas.addEventListener('webglcontextrestored', this.#restore);
+    canvas.addEventListener('pointerdown', this.#pointerDown);
+    canvas.addEventListener('pointermove', this.#pointerMove);
+    canvas.addEventListener('pointerup', this.#pointerUp);
+    canvas.addEventListener('pointercancel', this.#pointerUp);
   }
 
   /** Sets the dice on the table, or in the hand while it holds them, by type: see DicePhysics.setDice. */
@@ -102,6 +117,51 @@ export class DiceWorld {
     this.#meshes.forEach((mesh) => (mesh.visible = visible));
   }
 
+  #pointerDown = (event) => {
+    if (this.#drag || !event.isPrimary || event.button !== 0) return;
+    this.#drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moves: null };
+    this.#renderer.domElement.setPointerCapture(event.pointerId);
+  };
+
+  #pointerMove = (event) => {
+    const drag = this.#drag;
+    if (event.pointerId !== drag?.id) return;
+    const [x, z] = this.#handAt(event);
+    if (!drag.moves) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_START) return;
+      drag.moves = [];
+      this.#show(true);
+      this.#callbacks.onHold?.();
+      this.#physics.hold(x, z);
+    }
+    this.#physics.moveHand(x, z);
+    drag.moves.push({ time: event.timeStamp, x, z });
+    trim(drag.moves, event.timeStamp);
+    this.#requestFrame();
+  };
+
+  // Lifted, the pointer lets go of the dice with its speed over the flick time: none if it stopped
+  // before. Lost, it drops them.
+  #pointerUp = (event) => {
+    const drag = this.#drag;
+    if (event.pointerId !== drag?.id) return;
+    this.#drag = null;
+    if (!drag.moves || !this.#physics.holding) return;
+    trim(drag.moves, event.timeStamp);
+    const [first, last] = [drag.moves[0], drag.moves.at(-1)];
+    const elapsed = (event.timeStamp - first.time) / 1000; // real seconds
+    const flicked = event.type === 'pointerup' && elapsed > 0;
+    this.#physics.release(flicked ? (last.x - first.x) / elapsed / SPEED : 0, flicked ? (last.z - first.z) / elapsed / SPEED : 0);
+    this.#requestFrame();
+  };
+
+  // The point on the table, at the height the dice are held, under a pointer: [x, z].
+  #handAt({ clientX, clientY }) {
+    const { left, top, width, height } = this.#renderer.domElement.getBoundingClientRect();
+    const point = pointAt(this.#camera, ((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2, FLOOR_Y + HAND_HEIGHT);
+    return [point.x, point.z];
+  }
+
   resize = () => {
     const { innerWidth: width, innerHeight: height } = window;
     this.#camera.aspect = width / height;
@@ -114,7 +174,12 @@ export class DiceWorld {
   dispose() {
     cancelAnimationFrame(this.#frame);
     window.removeEventListener('resize', this.resize);
-    this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#restore);
+    const canvas = this.#renderer.domElement;
+    canvas.removeEventListener('webglcontextrestored', this.#restore);
+    canvas.removeEventListener('pointerdown', this.#pointerDown);
+    canvas.removeEventListener('pointermove', this.#pointerMove);
+    canvas.removeEventListener('pointerup', this.#pointerUp);
+    canvas.removeEventListener('pointercancel', this.#pointerUp);
     this.#models.forEach((model) => model.dispose());
     this.#reflections.dispose();
     this.#contact.dispose();
@@ -126,12 +191,13 @@ export class DiceWorld {
     this.#renderer.dispose();
   }
 
-  // Walls that keep the resting dice in view, set for the tallest.
+  // Walls that keep the dice in view, set for the tallest resting and the biggest held.
   #updateWalls() {
     const { types } = this.#physics;
     if (!types.length) return;
     const walls = visibleWalls(this.#camera, Math.max(...types.map((type) => DICE[type].height)));
-    this.#physics.setWalls(walls);
+    const handWalls = visibleWalls(this.#camera, HAND_HEIGHT + Math.max(...types.map((type) => DICE[type].radius)));
+    this.#physics.setWalls(walls, handWalls);
     this.#contact.setArea(wallBounds(walls));
   }
 

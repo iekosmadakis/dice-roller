@@ -10,13 +10,16 @@ export default function RollControls({ score, onRoll, shake, onEnableShake }) {
         {score && `Rolled ${score}`}
       </p>
       <button onClick={onRoll}>Throw the dice</button>
-      {shake === 'on' && <p className="roll-hint">or shake your device</p>}
+      <p className="roll-hint">
+        or flick the dice
+        {shake === 'on' && ', or shake your device'}
+        {shake === 'off' && hasKeyboard && ', or press Space'}
+      </p>
       {shake === 'prompt' && (
         <button className="shake-enable" onClick={onEnableShake}>
           Enable shake to roll
         </button>
       )}
-      {shake === 'off' && hasKeyboard && <p className="roll-hint">or press Space</p>}
     </main>
   );
 }
