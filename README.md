@@ -1,11 +1,12 @@
 # 3D Dice Roller
 
-Roll 3D dice with realistic physics: <https://dice-roller.iekosmadakis.com>. Built with React, three.js and cannon-es.
+Roll 3D dice with realistic physics, at real-life speed: <https://dice-roller.iekosmadakis.com>. Built with React, three.js and cannon-es.
 
-- 1 to 6 dice: d4, d6, d8, d10, d12 or d20, in six colours
-- Fair: dice start each throw in a random orientation, and tests check every type for bias
-- Roll with the button, the Space key or by shaking a phone
-- Sound and vibration when dice land
+- 1 to 6 dice of any mix (say a d20 and 2d6): d4, d6, d8, d10, d12, d20, in six colours
+- Throw with the button or Space, or drag the dice and flick them
+- Shake a phone to rattle the dice in your hand; they're thrown when it stops, as hard as it was shaken
+- Fair: each die leaves the hand in a random orientation, and tests check every type for bias
+- A sound for every hit, at the moment it happens, and vibration for the hard ones
 - Roll history, light and dark themes, and settings kept between visits
 - Installable, and works offline
 
@@ -32,11 +33,11 @@ src/
 ├── hooks/            saved settings, theme, shake, Space key, sound and vibration
 ├── dice/
 │   ├── shapes.js     die shapes and face values, shared by physics and drawing
-│   ├── physics.js    simulation, and reading each roll once the dice settle
+│   ├── physics.js    simulation, the hand that holds and flicks the dice, and reading each roll
 │   ├── camera.js     camera, and walls that keep the dice in view
-│   ├── models.js     3D models (the d6 in d6.js), colours in colors.js
+│   ├── models.js     3D models with rounded edges (rounded.js; the d6 in d6.js), colours in colors.js
 │   ├── sounds.js     impact sounds, synthesised for the table, walls and other dice
-│   └── DiceWorld.js  scene, drawn only while dice move
+│   └── DiceWorld.js  scene, shadows (contactShadow.js) and dragging, drawn only while dice move
 ├── rolls.js          totals and formatting
 └── sw.js             service worker; the build adds its file list
 ```
