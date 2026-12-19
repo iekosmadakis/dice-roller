@@ -1,4 +1,4 @@
-import { formatRoll, sum } from '../rolls';
+import { formatDice, formatRoll, formatValues, sum } from '../rolls';
 
 // Time for today's rolls, date for older ones.
 function formatTime(time, today) {
@@ -29,20 +29,26 @@ export default function RollHistory({ entries, onClear }) {
             · highest {Math.max(...totals)}
           </p>
           <ul className="history-list">
-            {entries.map((entry) => (
-              <li key={entry.id} className="history-item">
-                <span className="history-result">
-                  <span className="history-dice">
-                    {entry.values.length}
-                    {entry.type}
-                  </span>{' '}
-                  {formatRoll(entry.values)}
-                </span>
-                <time className="history-timestamp" dateTime={new Date(entry.time).toISOString()}>
-                  {formatTime(entry.time, today)}
-                </time>
-              </li>
-            ))}
+            {entries.map((entry) => {
+              // Rolls saved before dice could be mixed have one type for all.
+              const dice = entry.dice ?? entry.values.map(() => entry.type);
+              return (
+                <li key={entry.id} className="history-item">
+                  <span className="history-result">
+                    {new Set(dice).size > 1 ? (
+                      formatRoll(dice, entry.values)
+                    ) : (
+                      <>
+                        <span className="history-dice">{formatDice(dice)}</span> {formatValues(entry.values)}
+                      </>
+                    )}
+                  </span>
+                  <time className="history-timestamp" dateTime={new Date(entry.time).toISOString()}>
+                    {formatTime(entry.time, today)}
+                  </time>
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : (

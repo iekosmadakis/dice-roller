@@ -1,8 +1,43 @@
 import { DICE_COLORS } from '../dice/colors';
 import { DIE_TYPES, MAX_DICE } from '../dice/shapes';
+import { addDie, removeDie } from '../rolls';
 import RollHistory from './RollHistory';
 
-const COUNTS = Array.from({ length: MAX_DICE }, (_, i) => i + 1);
+// How many dice of each type: one more or fewer at a time, from 1 to MAX_DICE in all.
+function DicePicker({ dice, onChange }) {
+  return (
+    <div className="settings-row" role="group" aria-labelledby="dice-label">
+      <span className="settings-label dice-label">
+        <span id="dice-label">Dice:</span>
+        <span className="dice-total">
+          {dice.length} of {MAX_DICE}
+        </span>
+      </span>
+      <div className="dice-picker">
+        {DIE_TYPES.map((type) => {
+          const count = dice.filter((t) => t === type).length;
+          return (
+            <div key={type} className="dice-stepper">
+              <span className="dice-type">{type}</span>
+              <button
+                type="button"
+                aria-label={`Remove a ${type}`}
+                disabled={count === 0 || dice.length === 1}
+                onClick={() => onChange(removeDie(dice, type))}
+              >
+                −
+              </button>
+              <span className={count ? 'dice-count' : 'dice-count none'}>{count}</span>
+              <button type="button" aria-label={`Add a ${type}`} disabled={dice.length === MAX_DICE} onClick={() => onChange(addDie(dice, type))}>
+                +
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Toggle({ label, checked, onChange }) {
   return (
@@ -19,10 +54,8 @@ function Toggle({ label, checked, onChange }) {
 export default function SettingsPanel({
   open,
   onToggle,
-  diceCount,
-  onDiceCountChange,
-  diceType,
-  onDiceTypeChange,
+  dice,
+  onDiceChange,
   diceColor,
   onDiceColorChange,
   theme,
@@ -45,23 +78,7 @@ export default function SettingsPanel({
       </button>
 
       <section id="settings" className="settings" aria-label="Settings" hidden={!open}>
-        <div className="settings-row">
-          <span className="settings-label">Dice:</span>
-          <select aria-label="Number of dice" value={diceCount} onChange={(e) => onDiceCountChange(Number(e.target.value))}>
-            {COUNTS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Type of dice" value={diceType} onChange={(e) => onDiceTypeChange(e.target.value)}>
-            {DIE_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </div>
+        <DicePicker dice={dice} onChange={onDiceChange} />
         <div className="settings-row" role="radiogroup" aria-labelledby="color-label">
           <span id="color-label" className="settings-label">
             Color:

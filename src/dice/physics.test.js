@@ -14,6 +14,14 @@ function upwards([x, y, z]) {
 // Chi-squared values with a 0.1% chance of being exceeded by a fair die, by degrees of freedom.
 const CHI2_LIMIT = { 3: 16.27, 5: 20.52, 7: 24.32, 9: 27.88, 11: 31.26, 19: 43.82 };
 
+// Walls around a table 8 units wide and 6 deep.
+const BOX = [
+  { x: -4, z: 0, nx: 1, nz: 0 },
+  { x: 4, z: 0, nx: -1, nz: 0 },
+  { x: 0, z: -3, nx: 0, nz: 1 },
+  { x: 0, z: 3, nx: 0, nz: -1 },
+];
+
 describe('readFace', () => {
   it.each(DIE_TYPES)('reads every value of a %s lying flat', (type) => {
     for (const { direction, value } of DICE[type].readings) {
@@ -42,7 +50,7 @@ describe('DicePhysics', () => {
     let leaning = 0;
 
     for (let i = 0; i < rolls; i++) {
-      physics.setDice(type, (i % 6) + 1);
+      physics.setDice(Array((i % 6) + 1).fill(type));
       results.length = 0;
       physics.roll();
       rollUntilDone(physics);
@@ -75,7 +83,7 @@ describe('DicePhysics', () => {
 
   it('draws a die between its last two steps', () => {
     const physics = new DicePhysics({ random: seeded(1) });
-    physics.setDice('d6', 1);
+    physics.setDice(['d6']);
     physics.roll();
     const [die] = physics.bodies;
     const start = die.position.clone();
@@ -89,7 +97,7 @@ describe('DicePhysics', () => {
   it('reports only the latest roll when rolled again mid-air', () => {
     const results = [];
     const physics = new DicePhysics({ random: seeded(7), onResult: (values) => results.push(values) });
-    physics.setDice('d20', 2);
+    physics.setDice(['d20', 'd20']);
     physics.roll();
     for (let s = 0; s < 20; s++) physics.step();
     physics.roll();
@@ -100,13 +108,8 @@ describe('DicePhysics', () => {
   it('reports impacts with the floor, walls and other dice while the dice land, and none once they rest', () => {
     const impacts = [];
     const physics = new DicePhysics({ random: seeded(5), onImpact: (speed, surface) => impacts.push({ speed, surface }) });
-    physics.setWalls([
-      { x: -4, z: 0, nx: 1, nz: 0 },
-      { x: 4, z: 0, nx: -1, nz: 0 },
-      { x: 0, z: -3, nx: 0, nz: 1 },
-      { x: 0, z: 3, nx: 0, nz: -1 },
-    ]);
-    physics.setDice('d6', 3);
+    physics.setWalls(BOX);
+    physics.setDice(['d6', 'd6', 'd6']);
     physics.roll();
     rollUntilDone(physics);
     expect(new Set(impacts.map((impact) => impact.surface))).toEqual(new Set(['floor', 'wall', 'die']));
@@ -121,9 +124,11 @@ describe('DicePhysics', () => {
     let step = 0;
     const hits = [];
     const physics = new DicePhysics({ onImpact: (speed, surface) => hits.push({ step, speed, surface }) });
-    physics.setDice('d6', 1);
+    physics.setDice(['d6']);
     const [die] = physics.bodies;
-    die.position.set(0, FLOOR_Y + 0.5, 0); // lying flat
+    die.position.set(0, FLOOR_Y + 0.5, 0); // lying flat, and still
+    die.quaternion.set(0, 0, 0, 1);
+    die.angularVelocity.setZero();
     for (; step < 4; step++) physics.step();
     expect(physics.world.contacts.length).toBeGreaterThan(0);
 
@@ -140,7 +145,7 @@ describe('DicePhysics', () => {
   it('times each hit within the frame it was simulated in', () => {
     const delays = [];
     const physics = new DicePhysics({ random: seeded(2), onImpact: (speed, surface, delay) => delays.push(delay) });
-    physics.setDice('d6', 6);
+    physics.setDice(Array(6).fill('d6'));
     physics.roll();
     for (let frame = 0; frame < 30; frame++) physics.advance(1 / 30);
 
@@ -148,5 +153,108 @@ describe('DicePhysics', () => {
     expect(Math.min(...delays)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...delays)).toBeLessThan(1 / 30);
     expect(new Set(delays).size).toBeGreaterThan(3);
+  });
+
+  it('reads each die of a mixed set as its own type', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(11), onResult: (values, types) => results.push({ values, types }) });
+    for (let i = 0; i < 20; i++) {
+      physics.setDice(DIE_TYPES);
+      physics.roll();
+      rollUntilDone(physics);
+    }
+    expect(results).toHaveLength(20);
+    for (const { values, types } of results) {
+      expect(types).toEqual(DIE_TYPES);
+      values.forEach((value, i) => {
+        expect(value).toBeGreaterThanOrEqual(1);
+        expect(value).toBeLessThanOrEqual(DICE[types[i]].sides);
+      });
+    }
+    const last = results.at(-1);
+    expect(last.values).toEqual(physics.bodies.map((body, i) => readFace(body.quaternion, last.types[i]).value));
+  });
+
+  it('keeps the dice still in the set where they are, takes the others away, and drops new ones onto the table', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(3), onResult: (values) => results.push(values) });
+    physics.setWalls(BOX);
+    physics.setDice(['d6', 'd6', 'd8']);
+    physics.roll();
+    rollUntilDone(physics);
+    const [first, second, d8] = physics.bodies;
+    const resting = [first, second].map((body) => body.position.clone());
+    results.length = 0;
+
+    physics.setDice(['d6', 'd6', 'd20']);
+    expect(physics.types).toEqual(['d6', 'd6', 'd20']);
+    expect(physics.bodies[0]).toBe(first);
+    expect(physics.bodies[1]).toBe(second);
+    expect([first.position, second.position]).toEqual(resting);
+    expect(physics.world.bodies).not.toContain(d8);
+    const d20 = physics.bodies[2];
+    expect(d20.position.y).toBeGreaterThan(FLOOR_Y + 2);
+
+    for (let s = 0; s < 600 && !physics.idle; s++) physics.step();
+    expect(physics.idle).toBe(true);
+    expect(d20.position.y).toBeLessThan(FLOOR_Y + DICE.d20.height); // on the table, not on a die
+    expect(results).toHaveLength(0); // dropped, not thrown
+  });
+
+  it('drops a new die clear of the dice on the table, even one that comes first in the set', () => {
+    const physics = new DicePhysics({ random: seeded(8) });
+    physics.setWalls(BOX);
+    physics.setDice(['d6', 'd6']);
+    physics.roll();
+    rollUntilDone(physics);
+    const resting = physics.bodies.map(({ position }) => position.clone());
+
+    physics.setDice(['d4', 'd6', 'd6']);
+    const { x, z } = physics.bodies[0].position;
+    for (const position of resting) {
+      expect(Math.hypot(position.x - x, position.z - z)).toBeGreaterThan(DICE.d4.radius + DICE.d6.radius);
+    }
+  });
+
+  it('lets a die resting on one taken away fall to the table', () => {
+    const physics = new DicePhysics({ random: seeded(10) });
+    physics.setDice(['d6', 'd6']);
+    const [top, bottom] = physics.bodies;
+    for (const [body, y] of [[top, 1.5], [bottom, 0.5]]) {
+      body.position.set(0, FLOOR_Y + y, 0); // lying flat, one on the other
+      body.quaternion.set(0, 0, 0, 1);
+      body.angularVelocity.setZero();
+    }
+    for (let s = 0; s < 600 && !physics.idle; s++) physics.step();
+    expect(top.position.y).toBeCloseTo(FLOOR_Y + 1.5, 1);
+
+    physics.setDice(['d6']);
+    expect(physics.bodies).toEqual([top]);
+    for (let s = 0; s < 600 && !physics.idle; s++) physics.step();
+    expect(top.position.y).toBeCloseTo(FLOOR_Y + 0.5, 1);
+  });
+
+  it('stops dice moving outside a roll by the time a roll would end, without a result', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(9), onResult: (values) => results.push(values) });
+    physics.setDice(['d6']);
+    physics.bodies[0].sleepSpeedLimit = 0; // never still enough to rest by itself
+    let steps = 0;
+    for (; steps < 1200 && !physics.idle; steps++) physics.step();
+    expect(physics.idle).toBe(true);
+    expect(steps * STEP).toBeLessThan(10);
+    expect(results).toHaveLength(0);
+  });
+
+  it('ends a roll under way, without a result, when the dice change', () => {
+    const results = [];
+    const physics = new DicePhysics({ random: seeded(4), onResult: (values) => results.push(values) });
+    physics.setDice(['d6', 'd6']);
+    physics.roll();
+    for (let s = 0; s < 10; s++) physics.step();
+    physics.setDice(['d6']);
+    expect(physics.rolling).toBe(false);
+    for (let s = 0; s < 600; s++) physics.step();
+    expect(results).toHaveLength(0);
   });
 });

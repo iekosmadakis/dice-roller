@@ -257,6 +257,65 @@ canvas {
   font-size: 0.9em;
 }
 
+.dice-label {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  padding-top: 6px;
+}
+
+.dice-total {
+  color: var(--color-muted);
+  font-size: 0.85em;
+  font-weight: normal;
+}
+
+.dice-picker {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px 18px;
+}
+
+.dice-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dice-type {
+  min-width: 2.2em;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+.dice-stepper button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-control);
+  border-radius: 50%;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dice-stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dice-count {
+  min-width: 1.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dice-count.none {
+  color: var(--color-muted);
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;
@@ -322,11 +381,10 @@ canvas {
 .score {
   font-weight: bold;
   margin-bottom: 1em;
+  text-align: center;
 }
 
 .ui-controls .score span {
-  display: inline-block;
-  min-width: 1.8em;
   color: var(--color-accent);
 }
 

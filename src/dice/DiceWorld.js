@@ -8,8 +8,8 @@ import { DicePhysics, FLOOR_Y } from './physics';
 import { DICE } from './shapes';
 
 /**
- * Three.js rendering of the dice physics, created once per canvas. Callbacks: onRoll() when
- * a throw starts, onResult(values) once per throw, onImpact(speed, surface, delay) when a die hits something.
+ * Three.js rendering of the dice physics, created once per canvas. Callbacks: onRoll() when a throw
+ * starts, onResult(values, types) once per throw, onImpact(speed, surface, delay) when a die hits something.
  */
 export class DiceWorld {
   #callbacks;
@@ -19,7 +19,7 @@ export class DiceWorld {
   #physics;
   #reflections = null;
   #contact = new ContactShadow(FLOOR_Y);
-  #model = null;
+  #models = new Map(); // by type of die
   #color = DICE_COLORS.white;
   #meshes = [];
   #frame = 0;
@@ -28,7 +28,7 @@ export class DiceWorld {
   constructor(canvas, callbacks = {}) {
     this.#callbacks = callbacks;
     this.#physics = new DicePhysics({
-      onResult: (values) => this.#callbacks.onResult?.(values),
+      onResult: (values, types) => this.#callbacks.onResult?.(values, types),
       onImpact: (speed, surface, delay) => this.#callbacks.onImpact?.(speed, surface, delay),
     });
 
@@ -49,28 +49,33 @@ export class DiceWorld {
     canvas.addEventListener('webglcontextrestored', this.#restore);
   }
 
-  setDice(type, count) {
-    if (!this.#model || type !== this.#physics.type) {
-      while (this.#meshes.length) this.#scene.remove(this.#meshes.pop());
-      this.#model?.dispose();
-      this.#model = createDieModel(type, this.#color, this.#renderer.capabilities.getMaxAnisotropy());
+  /** Sets the dice on the table, by type: see DicePhysics.setDice. */
+  setDice(types) {
+    this.#physics.setDice(types);
+    while (this.#meshes.length) this.#scene.remove(this.#meshes.pop());
+    for (const [type, model] of this.#models) {
+      if (!types.includes(type)) {
+        model.dispose();
+        this.#models.delete(type);
+      }
     }
-    this.#physics.setDice(type, count);
-    this.#updateWalls();
-    while (this.#meshes.length > count) this.#scene.remove(this.#meshes.pop());
-    while (this.#meshes.length < count) {
-      const mesh = this.#model.object.clone();
+    for (const type of this.#physics.types) {
+      if (!this.#models.has(type)) {
+        this.#models.set(type, createDieModel(type, this.#color, this.#renderer.capabilities.getMaxAnisotropy()));
+      }
+      const mesh = this.#models.get(type).object.clone();
       mesh.traverse((part) => part.layers.enable(CONTACT_LAYER));
       this.#scene.add(mesh);
       this.#meshes.push(mesh);
     }
+    this.#updateWalls();
     this.#requestFrame();
   }
 
   /** Recolours the dice: { body, ink }. */
   setColor(color) {
     this.#color = color;
-    this.#model?.setColor(color);
+    this.#models.forEach((model) => model.setColor(color));
     this.#requestFrame();
   }
 
@@ -93,7 +98,7 @@ export class DiceWorld {
     cancelAnimationFrame(this.#frame);
     window.removeEventListener('resize', this.resize);
     this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#restore);
-    this.#model?.dispose();
+    this.#models.forEach((model) => model.dispose());
     this.#reflections.dispose();
     this.#contact.dispose();
     this.#scene.traverse((object) => {
@@ -104,9 +109,11 @@ export class DiceWorld {
     this.#renderer.dispose();
   }
 
-  // Walls that keep resting dice of the current type in view.
+  // Walls that keep the resting dice in view, set for the tallest.
   #updateWalls() {
-    const walls = visibleWalls(this.#camera, DICE[this.#physics.type].height);
+    const { types } = this.#physics;
+    if (!types.length) return;
+    const walls = visibleWalls(this.#camera, Math.max(...types.map((type) => DICE[type].height)));
     this.#physics.setWalls(walls);
     this.#contact.setArea(wallBounds(walls));
   }

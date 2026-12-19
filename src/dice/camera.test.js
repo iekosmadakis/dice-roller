@@ -1,6 +1,7 @@
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { addDie } from '../rolls';
 import { createCamera, visibleWalls, wallBounds } from './camera';
 import { DicePhysics } from './physics';
 import { DICE, DIE_TYPES, MAX_DICE } from './shapes';
@@ -15,36 +16,56 @@ function cameraFor([width, height]) {
   return camera;
 }
 
+// Where the corners of the dice are on screen, in normalised device coordinates, added to seen.
+function onScreen(physics, camera, seen = { maxX: 0, minY: 0, maxY: -1 }) {
+  const ndc = new THREE.Vector3();
+  physics.bodies.forEach((body, i) => {
+    for (const [x, y, z] of DICE[physics.types[i]].vertices) {
+      const corner = body.pointToWorldFrame(new CANNON.Vec3(x, y, z));
+      ndc.set(corner.x, corner.y, corner.z).project(camera);
+      seen.maxX = Math.max(seen.maxX, Math.abs(ndc.x));
+      seen.minY = Math.min(seen.minY, ndc.y);
+      seen.maxY = Math.max(seen.maxY, ndc.y);
+    }
+  });
+  return seen;
+}
+
+// Inside the screen, and below its middle, where the controls are.
+function expectInView({ maxX, minY, maxY }, dice) {
+  expect(maxX, dice).toBeLessThan(1);
+  expect(minY, dice).toBeGreaterThan(-1);
+  expect(maxY, dice).toBeLessThan(0);
+}
+
 describe('visibleWalls', () => {
   it.each(viewports)('keeps the most dice of each type on screen, below the controls, on a %s', (_, size) => {
     const camera = cameraFor(size);
-    const ndc = new THREE.Vector3();
-
     for (const type of DIE_TYPES) {
       const physics = new DicePhysics({ random: seeded(size[0] + DICE[type].sides) });
       physics.setWalls(visibleWalls(camera, DICE[type].height));
-      physics.setDice(type, MAX_DICE);
-      const corners = DICE[type].vertices.map(([x, y, z]) => new CANNON.Vec3(x, y, z));
-      let maxX = 0;
-      let minY = 0;
-      let maxY = -1;
-
+      physics.setDice(Array(MAX_DICE).fill(type));
+      const seen = { maxX: 0, minY: 0, maxY: -1 };
       for (let i = 0; i < 30; i++) {
         physics.roll();
         rollUntilDone(physics);
-        for (const body of physics.bodies) {
-          for (const corner of corners) {
-            const { x, y, z } = body.pointToWorldFrame(corner);
-            ndc.set(x, y, z).project(camera);
-            maxX = Math.max(maxX, Math.abs(ndc.x));
-            minY = Math.min(minY, ndc.y);
-            maxY = Math.max(maxY, ndc.y);
-          }
-        }
+        onScreen(physics, camera, seen);
       }
-      expect(maxX, type).toBeLessThan(1);
-      expect(minY, type).toBeGreaterThan(-1);
-      expect(maxY, type).toBeLessThan(0);
+      expectInView(seen, type);
+    }
+  });
+
+  it.each(viewports)('keeps dice added one at a time on screen, below the controls, on a %s', (_, size) => {
+    const camera = cameraFor(size);
+    const physics = new DicePhysics({ random: seeded(size[1]) });
+    let dice = [];
+    for (const type of ['d20', 'd4', 'd12', 'd6', 'd10', 'd8']) {
+      dice = addDie(dice, type); // in order, as the app keeps them
+      physics.setWalls(visibleWalls(camera, Math.max(...dice.map((t) => DICE[t].height))));
+      physics.setDice(dice);
+      for (let s = 0; s < 600 && !physics.idle; s++) physics.step();
+      expect(physics.idle).toBe(true);
+      expectInView(onScreen(physics, camera), dice.join(' '));
     }
   });
 });

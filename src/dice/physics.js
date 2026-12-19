@@ -55,15 +55,23 @@ class ContactSolver extends CANNON.GSSolver {
   }
 }
 
-function createShape(die) {
-  return new CANNON.ConvexPolyhedron({
+function createBody(type) {
+  const die = DICE[type];
+  const shape = new CANNON.ConvexPolyhedron({
     vertices: die.vertices.map(([x, y, z]) => new CANNON.Vec3(x, y, z)),
     faces: die.faces.map((face) => face.indices),
   });
+  return new CANNON.Body({ mass: 1, shape, material: diceMaterial, linearDamping: 0.1, angularDamping: 0.1, sleepTimeLimit: 0.1 });
+}
+
+// A uniformly random orientation makes every face equally likely, by the die's symmetry.
+function turnRandomly(quaternion, r) {
+  const [u, a, b] = [r(), 2 * Math.PI * r(), 2 * Math.PI * r()];
+  quaternion.set(Math.sqrt(1 - u) * Math.sin(a), Math.sqrt(1 - u) * Math.cos(a), Math.sqrt(u) * Math.sin(b), Math.sqrt(u) * Math.cos(b));
 }
 
 /**
- * Physics for a set of dice of one type. A roll ends exactly once, with onResult(values),
+ * Physics for a set of dice, of any types. A roll ends exactly once, with onResult(values, types),
  * when every die has come to rest lying flat. Dice that come to rest leaning on another die
  * are nudged; a roll that takes too long is read as it lies. onImpact(speed, surface, delay) reports
  * each hit of a die on the 'floor', a 'wall' or another 'die': its closing speed, and when it came in
@@ -72,13 +80,14 @@ function createShape(die) {
 export class DicePhysics {
   world = new CANNON.World({ allowSleep: true, gravity: new CANNON.Vec3(0, -50, 0) });
   bodies = [];
-  type = 'd6';
+  types = []; // of the dice in bodies
   #random;
   #onResult;
   #onImpact;
   #rolling = false;
   #rollTime = 0;
   #nudges = 0;
+  #settleTime = 0; // simulated seconds the dice have been moving outside a roll
   #accumulator = 0; // simulated seconds not yet stepped
   #poses = []; // each die's position and orientation before the latest step
   #closing = new Map(); // each touching pair's fastest closing speed in the latest step
@@ -125,38 +134,57 @@ export class DicePhysics {
     });
   }
 
-  setDice(type, count) {
-    if (type !== this.type) {
-      while (this.bodies.length) this.world.removeBody(this.bodies.pop());
-      this.type = type;
-    }
-    while (this.bodies.length > count) this.world.removeBody(this.bodies.pop());
-    while (this.bodies.length < count) {
-      const body = new CANNON.Body({
-        mass: 1,
-        shape: createShape(DICE[type]),
-        material: diceMaterial,
-        linearDamping: 0.1,
-        angularDamping: 0.1,
-        sleepTimeLimit: 0.1,
-      });
-      this.world.addBody(body);
-      this.bodies.push(body);
-    }
+  /**
+   * Sets the dice on the table, by type. Dice still in the set stay where they are, the others are
+   * taken away, and new ones are dropped onto the table. A roll under way ends without a result.
+   */
+  setDice(types) {
+    const leaving = this.bodies.map((body, i) => ({ body, type: this.types[i] }));
+    const staying = types.map((type) => {
+      const i = leaving.findIndex((die) => die.type === type);
+      return i < 0 ? null : leaving.splice(i, 1)[0].body;
+    });
+    leaving.forEach(({ body }) => this.world.removeBody(body));
+    // A die that may have rested on one taken away settles again.
+    staying.forEach((body, i) => {
+      if (!body) return;
+      const touched = (gone) => body.position.distanceTo(gone.body.position) < DICE[types[i]].radius + DICE[gone.type].radius;
+      if (leaving.some(touched)) body.wakeUp();
+    });
+    const placed = staying.filter(Boolean);
+    let dropped = 0;
+    this.bodies = types.map((type, i) => staying[i] ?? this.#drop(type, placed, dropped++));
+    this.types = [...types];
     this.#poses.length = 0;
+    this.#rolling = false;
+    this.#settleTime = 0;
+  }
+
+  // A new die, let fall from a little above the table onto the freest of a few spots near its middle,
+  // away from the dice placed. The k-th die dropped at once starts higher, clear of the others.
+  #drop(type, placed, k) {
+    const r = this.#random;
+    const room = ([x, z]) => Math.min(...placed.map(({ position }) => Math.hypot(position.x - x, position.z - z)));
+    const spots = Array.from({ length: 16 }, () => [4 * r() - 2, 4.5 * r() - 1.5]);
+    const [x, z] = spots.reduce((best, spot) => (room(spot) > room(best) ? spot : best));
+    const body = createBody(type);
+    body.position.set(x, FLOOR_Y + 3 + 2.5 * k, z);
+    turnRandomly(body.quaternion, r);
+    body.angularVelocity.set(6 * (r() - 0.5), 6 * (r() - 0.5), 6 * (r() - 0.5));
+    this.world.addBody(body);
+    placed.push(body);
+    return body;
   }
 
   roll() {
     const r = this.#random;
-    const spacing = 2 * DICE[this.type].radius + 0.1;
+    const spacing = 2 * Math.max(...this.types.map((type) => DICE[type].radius)) + 0.1;
     this.bodies.forEach((body, i) => {
       body.velocity.setZero();
       body.angularVelocity.setZero();
       // Two columns, thrown with some scatter, so the dice land apart.
       body.position.set(3, Math.floor(i / 2) * spacing + 2, ((i % 2) - 0.5) * spacing);
-      // A uniformly random orientation makes every face equally likely, by the die's symmetry.
-      const [u, a, b] = [r(), 2 * Math.PI * r(), 2 * Math.PI * r()];
-      body.quaternion.set(Math.sqrt(1 - u) * Math.sin(a), Math.sqrt(1 - u) * Math.cos(a), Math.sqrt(u) * Math.sin(b), Math.sqrt(u) * Math.cos(b));
+      turnRandomly(body.quaternion, r);
       const force = 3 + 5 * r();
       body.applyImpulse(new CANNON.Vec3(-force, force, 3 * (r() - 0.5)), new CANNON.Vec3(0, 0, 0.2));
     });
@@ -207,13 +235,16 @@ export class DicePhysics {
 
   step() {
     this.world.step(STEP);
-    if (!this.#rolling) return;
+    if (!this.#rolling) {
+      this.#settle();
+      return;
+    }
     this.#rollTime += STEP;
 
     const timedOut = this.#rollTime > MAX_ROLL_TIME;
     if (!timedOut && !this.bodies.every((body) => body.sleepState === CANNON.Body.SLEEPING)) return;
 
-    const faces = this.bodies.map((body) => readFace(body.quaternion, this.type));
+    const faces = this.bodies.map((body, i) => readFace(body.quaternion, this.types[i]));
     if (!timedOut && this.#nudges < MAX_NUDGES) {
       const leaning = this.bodies.filter((_, i) => faces[i].tilt > TILT_LIMIT);
       if (leaning.length) {
@@ -225,7 +256,18 @@ export class DicePhysics {
     this.#rolling = false;
     // Stop any die still creeping, so the dice shown match the result and frames stop.
     if (timedOut) this.bodies.forEach((body) => body.sleep());
-    this.#onResult?.(faces.map((face) => face.value));
+    this.#onResult?.(faces.map((face) => face.value), this.types);
+  }
+
+  // Dice moving outside a roll, as when put on the table, stop by the time a roll would: dice propped
+  // against each other can keep shaking slightly, never still enough to rest.
+  #settle() {
+    if (this.bodies.every((body) => body.sleepState === CANNON.Body.SLEEPING)) {
+      this.#settleTime = 0;
+      return;
+    }
+    this.#settleTime += STEP;
+    if (this.#settleTime > MAX_ROLL_TIME) this.bodies.forEach((body) => body.sleep());
   }
 
   // A hit is a die and what it touches closing in at HIT_SPEED or more: as they first touch, or as a
