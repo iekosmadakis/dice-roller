@@ -2,9 +2,13 @@ import * as CANNON from 'cannon-es';
 import { DICE } from './shapes';
 
 export const FLOOR_Y = -7;
-const STEP = 1 / 60; // seconds
-const MAX_SUBSTEPS = 10;
-const MAX_ROLL_TIME = 8; // seconds before a roll is read as it lies
+export const STEP = 1 / 60; // simulated seconds
+// The simulation runs this many times faster than real time, so the dice move like real ones.
+// A d6 here is 1 unit across and falls at 50 units/s²; a real 16 mm die falls at 9.81 m/s², which is
+// 613 of its widths per second², 12.3 times as much. Motion under gravity scales with its square root.
+export const SPEED = 3.5;
+const MAX_FRAME_TIME = 0.1; // real seconds simulated at most per frame, so a stalled page doesn't jump ahead
+const MAX_ROLL_TIME = 8; // simulated seconds before a roll is read as it lies
 const MAX_NUDGES = 5;
 export const TILT_LIMIT = 0.2; // radians (~11°); a die tilted more is leaning on something
 
@@ -15,6 +19,8 @@ const READINGS = Object.fromEntries(
   ]),
 );
 const worldDirection = new CANNON.Vec3();
+const drawnPosition = new CANNON.Vec3();
+const drawnQuaternion = new CANNON.Quaternion();
 // Only the table has friction: dice slide off walls and each other rather than resting propped against them.
 const diceMaterial = new CANNON.Material('dice');
 const wallMaterial = new CANNON.Material('wall');
@@ -56,7 +62,8 @@ export class DicePhysics {
   #rolling = false;
   #rollTime = 0;
   #nudges = 0;
-  #accumulator = 0;
+  #accumulator = 0; // simulated seconds not yet stepped
+  #poses = []; // each die's position and orientation before the latest step
   #walls = [];
 
   constructor({ random = Math.random, onResult, onImpact } = {}) {
@@ -116,6 +123,7 @@ export class DicePhysics {
       this.world.addBody(body);
       this.bodies.push(body);
     }
+    this.#poses.length = 0;
   }
 
   roll() {
@@ -132,18 +140,47 @@ export class DicePhysics {
       const force = 3 + 5 * r();
       body.applyImpulse(new CANNON.Vec3(-force, force, 3 * (r() - 0.5)), new CANNON.Vec3(0, 0, 0.2));
     });
+    this.#keepPoses(); // the dice jump to the throw, rather than being drawn on their way to it
     this.#rolling = true;
     this.#rollTime = 0;
     this.#nudges = 0;
   }
 
-  /** Advances the simulation by real elapsed time, in fixed steps. */
+  /** Advances the simulation by real elapsed seconds, in fixed steps, at real-life speed. */
   advance(elapsed) {
-    this.#accumulator = Math.min(this.#accumulator + elapsed, MAX_SUBSTEPS * STEP);
+    this.#accumulator += Math.min(elapsed, MAX_FRAME_TIME) * SPEED;
     while (this.#accumulator + 1e-9 >= STEP) {
+      this.#keepPoses();
       this.step();
       this.#accumulator -= STEP;
     }
+  }
+
+  /**
+   * Sets position and quaternion (anything with set(), as in three.js) to where die i is drawn:
+   * between its last two steps, by the time since the latest, so motion is smooth at any frame rate.
+   */
+  drawPose(i, position, quaternion) {
+    const body = this.bodies[i];
+    const before = this.#poses[i];
+    const t = Math.min(1, this.#accumulator / STEP);
+    if (before) {
+      before.position.lerp(body.position, t, drawnPosition);
+      before.quaternion.slerp(body.quaternion, t, drawnQuaternion);
+    } else {
+      drawnPosition.copy(body.position);
+      drawnQuaternion.copy(body.quaternion);
+    }
+    position.set(drawnPosition.x, drawnPosition.y, drawnPosition.z);
+    quaternion.set(drawnQuaternion.x, drawnQuaternion.y, drawnQuaternion.z, drawnQuaternion.w);
+  }
+
+  #keepPoses() {
+    this.bodies.forEach((body, i) => {
+      const pose = (this.#poses[i] ??= { position: new CANNON.Vec3(), quaternion: new CANNON.Quaternion() });
+      pose.position.copy(body.position);
+      pose.quaternion.copy(body.quaternion);
+    });
   }
 
   step() {

@@ -1,6 +1,6 @@
 import * as CANNON from 'cannon-es';
 import { describe, expect, it } from 'vitest';
-import { DicePhysics, readFace, TILT_LIMIT } from './physics';
+import { DicePhysics, readFace, SPEED, STEP, TILT_LIMIT } from './physics';
 import { DICE, DIE_TYPES } from './shapes';
 import { rollUntilDone, seeded } from './test-utils';
 
@@ -59,6 +59,31 @@ describe('DicePhysics', () => {
     const expected = tally.reduce((a, b) => a + b) / sides;
     const chi2 = tally.slice(1).reduce((sum, count) => sum + (count - expected) ** 2 / expected, 0);
     expect(chi2).toBeLessThan(CHI2_LIMIT[sides - 1]);
+  });
+
+  it('simulates 3.5 seconds per real second, and at most a tenth of a real second per frame', () => {
+    const physics = new DicePhysics();
+    let steps = 0;
+    physics.world.addEventListener('postStep', () => steps++);
+    for (let frame = 0; frame < 60; frame++) physics.advance(1 / 60);
+    expect(steps * STEP).toBeCloseTo(SPEED, 9);
+
+    steps = 0;
+    physics.advance(5); // a page that stalled for 5 seconds
+    expect(steps * STEP).toBeCloseTo(0.1 * SPEED, 9);
+  });
+
+  it('draws a die between its last two steps', () => {
+    const physics = new DicePhysics({ random: seeded(1) });
+    physics.setDice('d6', 1);
+    physics.roll();
+    const [die] = physics.bodies;
+    const start = die.position.clone();
+    physics.advance((1.5 * STEP) / SPEED); // one step, and half the time to the next
+    const drawn = new CANNON.Vec3();
+    physics.drawPose(0, drawn, new CANNON.Quaternion());
+    expect(die.position.distanceTo(start)).toBeGreaterThan(0.01);
+    expect(drawn.distanceTo(start.vadd(die.position).scale(0.5))).toBeLessThan(1e-9);
   });
 
   it('reports only the latest roll when rolled again mid-air', () => {

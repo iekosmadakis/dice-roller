@@ -108,10 +108,7 @@ export class DiceWorld {
   #animate = (time) => {
     this.#frame = 0;
     if (this.#lastTime !== null) this.#physics.advance((time - this.#lastTime) / 1000);
-    this.#physics.bodies.forEach((body, i) => {
-      this.#meshes[i].position.copy(body.position);
-      this.#meshes[i].quaternion.copy(body.quaternion);
-    });
+    this.#meshes.forEach((mesh, i) => this.#physics.drawPose(i, mesh.position, mesh.quaternion));
     this.#renderer.render(this.#scene, this.#camera);
 
     if (this.#physics.idle) {
