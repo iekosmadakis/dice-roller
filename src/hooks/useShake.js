@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
-const SHAKE_THRESHOLD = 9;
-const SHAKE_COOLDOWN = 2000;
+const SHAKE_THRESHOLD = 7; // m/s² of change between two motion readings (about 60 a second)
+const SHAKE_COOLDOWN = 2000; // milliseconds
 
 const supported = typeof DeviceMotionEvent !== 'undefined';
 // Safari on iOS and recent Chrome gate motion data behind requestPermission(); iOS prompts only from a tap.
