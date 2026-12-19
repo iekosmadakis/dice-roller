@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import DiceBoundary from './components/DiceBoundary';
 import DiceCanvas from './components/DiceCanvas';
 import RollControls from './components/RollControls';
 import SettingsPanel from './components/SettingsPanel';
@@ -59,15 +60,17 @@ export default function App() {
 
   return (
     <div className="app">
-      <DiceCanvas
-        ref={dice}
-        type={diceType}
-        count={diceCount}
-        color={diceColor}
-        onRoll={() => setScore('')}
-        onResult={handleResult}
-        onImpact={onImpact}
-      />
+      <DiceBoundary>
+        <DiceCanvas
+          ref={dice}
+          type={diceType}
+          count={diceCount}
+          color={diceColor}
+          onRoll={() => setScore('')}
+          onResult={handleResult}
+          onImpact={onImpact}
+        />
+      </DiceBoundary>
 
       <header className="app-header">
         <div className="app-logo">

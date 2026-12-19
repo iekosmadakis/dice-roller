@@ -8,7 +8,7 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 );
 
-// Offline support; the build creates sw.js (see vite.config.js).
+// Offline support; the build creates sw.js (see vite.config.js). Without it, the app still works online.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js');
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

@@ -37,6 +37,8 @@ export class DiceWorld {
 
     this.resize();
     window.addEventListener('resize', this.resize);
+    // Phones can take the GPU from a page in the background; draw again when it's back.
+    canvas.addEventListener('webglcontextrestored', this.#redraw);
   }
 
   setDice(type, count) {
@@ -81,6 +83,7 @@ export class DiceWorld {
   dispose() {
     cancelAnimationFrame(this.#frame);
     window.removeEventListener('resize', this.resize);
+    this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#redraw);
     this.#model?.dispose();
     this.#scene.traverse((object) => {
       object.geometry?.dispose();
@@ -99,6 +102,8 @@ export class DiceWorld {
   #requestFrame() {
     this.#frame ||= requestAnimationFrame(this.#animate);
   }
+
+  #redraw = () => this.#requestFrame();
 
   #animate = (time) => {
     this.#frame = 0;
