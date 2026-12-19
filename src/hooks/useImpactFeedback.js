@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
+import { HIT_SPEED } from '../dice/physics';
 import { renderImpact, SURFACES } from '../dice/sounds';
 
-// The sound of each hit, and a short buzz for a hard one.
+// The sound of each hit, at the moment it happened, and a short buzz for a hard one.
 
-const MIN_SPEED = 1.5; // slower contacts are silent
-const MIN_GAP = 0.01; // seconds; hits closer together than this sound as one
 const MIN_BUZZ_GAP = 60; // milliseconds
 const VARIANTS = 6; // sounds made for each surface, picked from at random
 const IDLE_TIME = 2000; // milliseconds of quiet before audio pauses, to save power
@@ -15,7 +14,6 @@ let audio;
 let sounds; // for each surface, VARIANTS audio buffers
 let audioStarted = false; // after that, resuming needs no tap and a sound can wait for it
 let idleTimer;
-let lastSound = -Infinity;
 let lastBuzz = -Infinity;
 
 /** The dice's onImpact handler while on, or undefined. */
@@ -28,12 +26,13 @@ export function useImpactFeedback(on) {
   return on ? feedback : undefined;
 }
 
-function feedback(speed, surface) {
+// delay: seconds after now at which the hit happened, as the dice report it within a frame.
+function feedback(speed, surface, delay = 0) {
   // Browsers allow sound and vibration only after the user's first tap.
-  if (speed < MIN_SPEED || navigator.userActivation?.hasBeenActive === false) return;
-  const strength = Math.min(1, (speed - MIN_SPEED) / 15);
+  if (navigator.userActivation?.hasBeenActive === false) return;
+  const strength = Math.min(1, (speed - HIT_SPEED) / 15);
   wakeAudio();
-  if (audioStarted) play(surface, strength);
+  if (audioStarted) play(surface, strength, audio.currentTime + delay);
   if (strength > 0.2 && performance.now() - lastBuzz > MIN_BUZZ_GAP) {
     lastBuzz = performance.now();
     navigator.vibrate?.(Math.round(10 + 20 * strength));
@@ -47,12 +46,9 @@ function wakeAudio() {
   idleTimer = setTimeout(() => audio.suspend(), IDLE_TIME);
 }
 
-// One of the surface's sounds, slightly retuned. A softer hit is quieter and duller.
-function play(surface, strength) {
-  const now = audio.currentTime;
-  if (now - lastSound < MIN_GAP) return;
-  lastSound = now;
-
+// One of the surface's sounds, slightly retuned, at the given audio time. A softer hit is quieter and duller.
+// Hits at the same moment all play, adding up as real ones do: six dice peak at about 0.6 of full scale.
+function play(surface, strength, time) {
   const choices = sounds[surface];
   const source = new AudioBufferSourceNode(audio, {
     buffer: choices[Math.floor(Math.random() * choices.length)],
@@ -61,7 +57,7 @@ function play(surface, strength) {
   const filter = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 1500 * 8 ** strength });
   const gain = new GainNode(audio, { gain: strength });
   source.connect(filter).connect(gain).connect(audio.destination);
-  source.start(now);
+  source.start(time);
 }
 
 function createAudio() {

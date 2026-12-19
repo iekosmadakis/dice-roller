@@ -9,6 +9,8 @@ export const STEP = 1 / 60; // simulated seconds
 export const SPEED = 3.5;
 const MAX_FRAME_TIME = 0.1; // real seconds simulated at most per frame, so a stalled page doesn't jump ahead
 const MAX_ROLL_TIME = 8; // simulated seconds before a roll is read as it lies
+// Units per simulated second at which a die and what it touches close in; slower is a die settling.
+export const HIT_SPEED = 1.5;
 const MAX_NUDGES = 5;
 export const TILT_LIMIT = 0.2; // radians (~11°); a die tilted more is leaning on something
 
@@ -39,6 +41,20 @@ export function readFace(quaternion, type) {
   return { value: best.value, tilt: Math.acos(Math.min(1, bestY)) };
 }
 
+// Calls back once a step, after contacts are found and before they're resolved, while each still has
+// the speed it closed at. That is when cannon-es fires 'collide', but that reports only a first contact.
+class ContactSolver extends CANNON.GSSolver {
+  constructor(onContacts) {
+    super();
+    this.onContacts = onContacts;
+  }
+
+  solve(dt, world) {
+    this.onContacts(world.contacts);
+    return super.solve(dt, world);
+  }
+}
+
 function createShape(die) {
   return new CANNON.ConvexPolyhedron({
     vertices: die.vertices.map(([x, y, z]) => new CANNON.Vec3(x, y, z)),
@@ -49,8 +65,9 @@ function createShape(die) {
 /**
  * Physics for a set of dice of one type. A roll ends exactly once, with onResult(values),
  * when every die has come to rest lying flat. Dice that come to rest leaning on another die
- * are nudged; a roll that takes too long is read as it lies. onImpact(speed, surface) reports
- * each new contact of a die with the 'floor', a 'wall' or another 'die'.
+ * are nudged; a roll that takes too long is read as it lies. onImpact(speed, surface, delay) reports
+ * each hit of a die on the 'floor', a 'wall' or another 'die': its closing speed, and when it came in
+ * the frame being simulated, in real seconds after the frame's start.
  */
 export class DicePhysics {
   world = new CANNON.World({ allowSleep: true, gravity: new CANNON.Vec3(0, -50, 0) });
@@ -64,6 +81,9 @@ export class DicePhysics {
   #nudges = 0;
   #accumulator = 0; // simulated seconds not yet stepped
   #poses = []; // each die's position and orientation before the latest step
+  #closing = new Map(); // each touching pair's fastest closing speed in the latest step
+  #hitDelay = 0;
+  #floor;
   #walls = [];
 
   constructor({ random = Math.random, onResult, onImpact } = {}) {
@@ -71,16 +91,17 @@ export class DicePhysics {
     this.#onResult = onResult;
     this.#onImpact = onImpact;
     this.world.defaultContactMaterial.restitution = 0.3;
+    this.world.solver = new ContactSolver((contacts) => this.#findHits(contacts));
     // With the default 10, a d12 resting on its five corners keeps jittering and never sleeps.
     this.world.solver.iterations = 20;
     for (const other of [diceMaterial, wallMaterial]) {
       this.world.addContactMaterial(new CANNON.ContactMaterial(diceMaterial, other, { friction: 0, restitution: 0.3 }));
     }
 
-    const floor = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
-    floor.position.set(0, FLOOR_Y, 0);
-    floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
-    this.world.addBody(floor);
+    this.#floor = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
+    this.#floor.position.set(0, FLOOR_Y, 0);
+    this.#floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    this.world.addBody(this.#floor);
   }
 
   get rolling() {
@@ -119,7 +140,6 @@ export class DicePhysics {
         angularDamping: 0.1,
         sleepTimeLimit: 0.1,
       });
-      body.addEventListener('collide', this.#collide);
       this.world.addBody(body);
       this.bodies.push(body);
     }
@@ -149,11 +169,13 @@ export class DicePhysics {
   /** Advances the simulation by real elapsed seconds, in fixed steps, at real-life speed. */
   advance(elapsed) {
     this.#accumulator += Math.min(elapsed, MAX_FRAME_TIME) * SPEED;
-    while (this.#accumulator + 1e-9 >= STEP) {
+    for (let steps = 0; this.#accumulator + 1e-9 >= STEP; steps++) {
+      this.#hitDelay = (steps * STEP) / SPEED;
       this.#keepPoses();
       this.step();
       this.#accumulator -= STEP;
     }
+    this.#hitDelay = 0;
   }
 
   /**
@@ -206,13 +228,30 @@ export class DicePhysics {
     this.#onResult?.(faces.map((face) => face.value));
   }
 
-  // Both dice of a collision get the event; report it once.
-  #collide = ({ target, body, contact }) => {
-    const die = this.bodies.includes(body);
-    if (die && body.id < target.id) return;
-    const surface = die ? 'die' : this.#walls.includes(body) ? 'wall' : 'floor';
-    this.#onImpact?.(Math.abs(contact.getImpactVelocityAlongNormal()), surface);
-  };
+  // A hit is a die and what it touches closing in at HIT_SPEED or more: as they first touch, or as a
+  // die already touching something slams down on another edge or face while it tumbles.
+  #findHits(contacts) {
+    const closing = new Map();
+    for (const contact of contacts) {
+      const { bi, bj } = contact;
+      const key = bi.id < bj.id ? `${bi.id} ${bj.id}` : `${bj.id} ${bi.id}`;
+      const speed = contact.getImpactVelocityAlongNormal(); // negative while moving apart
+      const pair = closing.get(key);
+      if (!pair) closing.set(key, { speed, bi, bj });
+      else pair.speed = Math.max(pair.speed, speed);
+    }
+    for (const [key, { speed, bi, bj }] of closing) {
+      if (speed >= HIT_SPEED && !(this.#closing.get(key)?.speed >= HIT_SPEED)) {
+        this.#onImpact?.(speed, this.#surface(bi, bj), this.#hitDelay);
+      }
+    }
+    this.#closing = closing;
+  }
+
+  #surface(a, b) {
+    if (a === this.#floor || b === this.#floor) return 'floor';
+    return this.#walls.includes(a) || this.#walls.includes(b) ? 'wall' : 'die';
+  }
 
   #nudge(body) {
     const r = this.#random;

@@ -1,6 +1,6 @@
 import * as CANNON from 'cannon-es';
 import { describe, expect, it } from 'vitest';
-import { DicePhysics, readFace, SPEED, STEP, TILT_LIMIT } from './physics';
+import { DicePhysics, FLOOR_Y, readFace, SPEED, STEP, TILT_LIMIT } from './physics';
 import { DICE, DIE_TYPES } from './shapes';
 import { rollUntilDone, seeded } from './test-utils';
 
@@ -115,5 +115,38 @@ describe('DicePhysics', () => {
     impacts.length = 0;
     for (let s = 0; s < 120; s++) physics.step();
     expect(impacts).toHaveLength(0);
+  });
+
+  it("reports a die hitting the table it already touches, which cannon-es's 'collide' misses", () => {
+    let step = 0;
+    const hits = [];
+    const physics = new DicePhysics({ onImpact: (speed, surface) => hits.push({ step, speed, surface }) });
+    physics.setDice('d6', 1);
+    const [die] = physics.bodies;
+    die.position.set(0, FLOOR_Y + 0.5, 0); // lying flat
+    for (; step < 4; step++) physics.step();
+    expect(physics.world.contacts.length).toBeGreaterThan(0);
+
+    let collides = 0;
+    die.addEventListener('collide', () => collides++);
+    // Struck down onto the table: a new hit where a contact already exists, as when a tumbling
+    // die slams onto its next face while an edge is still down.
+    die.velocity.set(0, -6, 0);
+    physics.step();
+    expect(collides).toBe(0);
+    expect(hits).toEqual([{ step: 4, speed: expect.closeTo(6, 1), surface: 'floor' }]);
+  });
+
+  it('times each hit within the frame it was simulated in', () => {
+    const delays = [];
+    const physics = new DicePhysics({ random: seeded(2), onImpact: (speed, surface, delay) => delays.push(delay) });
+    physics.setDice('d6', 6);
+    physics.roll();
+    for (let frame = 0; frame < 30; frame++) physics.advance(1 / 30);
+
+    expect(delays.length).toBeGreaterThan(20);
+    expect(Math.min(...delays)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...delays)).toBeLessThan(1 / 30);
+    expect(new Set(delays).size).toBeGreaterThan(3);
   });
 });
