@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { createD6Geometry, createPipGeometry } from './d6';
+import { createRoundedGeometry } from './rounded';
 import { DICE } from './shapes';
 
 const CELL = 128; // texture pixels per face
 const FONT = '"Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const ROUNDING = 0.12; // radius of the rounded edges, as a share of the distance from a die's middle to a face
+
+// Polished plastic: a glossy clear coat over a softer sheen.
+const plastic = (options) => new THREE.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.12, ...options });
 
 /**
  * The 3D model of a die: { object, setColor({ body, ink }), dispose() }. Clones of object
@@ -17,8 +22,8 @@ export function createDieModel(type, color, anisotropy) {
 
 // The d6, with pips in the ink colour.
 function createPipDie() {
-  const body = new THREE.MeshStandardMaterial();
-  const ink = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+  const body = plastic();
+  const ink = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
   const outer = new THREE.Mesh(createD6Geometry(), body);
   outer.castShadow = true;
   const inner = new THREE.Mesh(createPipGeometry(), ink);
@@ -34,39 +39,33 @@ function createPipDie() {
   };
 }
 
-// Other dice: flat faces, each mapped to its own cell of a texture with its numbers drawn in.
+// Other dice: rounded, with each face's flat part mapped to its own cell of a texture with its
+// numbers drawn in. The curved edges and corners map to a last, blank cell.
 function createNumberedDie(die, anisotropy) {
-  const columns = Math.ceil(Math.sqrt(die.faces.length));
+  const cells = die.faces.length + 1;
+  const columns = Math.ceil(Math.sqrt(cells));
   const canvas = document.createElement('canvas');
   canvas.width = columns * CELL;
-  canvas.height = Math.ceil(die.faces.length / columns) * CELL;
+  canvas.height = Math.ceil(cells / columns) * CELL;
+  const uvAt = (x, y) => [x / canvas.width, 1 - y / canvas.height];
 
-  const faces = die.faces.map((face, i) => layOut(die, face, (i % columns) + 0.5, Math.floor(i / columns) + 0.5));
+  const [first] = die.faces;
+  const inradius = new THREE.Vector3(...first.normal).dot(new THREE.Vector3(...die.vertices[first.indices[0]]));
+  const radius = ROUNDING * inradius;
+  const faces = die.faces.map((face, i) => layOut(die, face, radius, (i % columns) + 0.5, Math.floor(i / columns) + 0.5));
   // The faces are all the same shape, so one scale fits each into its cell.
   const scale = (0.48 * CELL) / Math.max(...faces.flatMap((face) => face.corners.map((corner) => corner.length())));
-
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  for (const face of faces) {
-    for (let k = 1; k < face.corners.length - 1; k++) {
-      for (const j of [0, k, k + 1]) {
-        positions.push(...face.vertices[j].toArray());
-        normals.push(...face.normal.toArray());
-        const { x, y } = toCanvas(face, face.corners[j], scale);
-        uvs.push(x / canvas.width, 1 - y / canvas.height);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const blank = uvAt((((cells - 1) % columns) + 0.5) * CELL, (Math.floor((cells - 1) / columns) + 0.5) * CELL);
+  const geometry = createRoundedGeometry(die, radius, (f, point) => {
+    if (f === null) return blank;
+    const { x, y } = toCanvas(faces[f], faces[f].flatten(point), scale);
+    return uvAt(x, y);
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = anisotropy;
-  const material = new THREE.MeshStandardMaterial({ map: texture });
+  const material = plastic({ map: texture });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;
 
@@ -83,17 +82,19 @@ function createNumberedDie(die, anisotropy) {
 }
 
 // The face laid flat around its middle, with y along its first label's upright, and its labels.
-function layOut(die, face, column, row) {
+// flatCorners are those of its flat part, inside the rounded edges.
+function layOut(die, face, radius, column, row) {
   const vertices = face.indices.map((i) => new THREE.Vector3(...die.vertices[i]));
   const middle = vertices.reduce((sum, v) => sum.add(v), new THREE.Vector3()).divideScalar(vertices.length);
   const normal = new THREE.Vector3(...face.normal);
   const yAxis = new THREE.Vector3(...face.labels[0].up);
   const xAxis = yAxis.clone().cross(normal);
   const flat = (v) => new THREE.Vector2(v.dot(xAxis), v.dot(yAxis));
+  const shrink = 1 - radius / normal.dot(vertices[0]);
   return {
-    vertices,
-    normal,
+    flatten: (point) => flat(point.clone().sub(middle)),
     corners: vertices.map((v) => flat(v.clone().sub(middle))),
+    flatCorners: vertices.map((v) => flat(v.clone().multiplyScalar(shrink).addScaledVector(normal, radius).sub(middle))),
     labels: face.labels.map(({ value, position, up }) => ({
       text: String(value),
       at: flat(new THREE.Vector3(...position).sub(middle)),
@@ -134,9 +135,9 @@ function drawNumbers(canvas, faces, scale, sides, { body, ink }) {
   }
 }
 
-// The largest size at which every label fits inside its face, with a margin.
+// The largest size at which every label fits inside the flat part of its face, with a margin.
 function fontSize(context, faces, scale) {
-  const room = Math.min(...faces.flatMap((face) => face.labels.map(({ at }) => distanceToEdges(face.corners, at))));
+  const room = Math.min(...faces.flatMap((face) => face.labels.map(({ at }) => distanceToEdges(face.flatCorners, at))));
   context.font = `bold 100px ${FONT}`;
   const widest = Math.max(...faces.flatMap((face) => face.labels.map(({ text }) => context.measureText(text).width)));
   const height = context.measureText('8').actualBoundingBoxAscent * 1.3; // with the underline

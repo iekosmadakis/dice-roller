@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCamera, visibleWalls } from './camera';
 import { DICE_COLORS } from './colors';
 import { createDieModel } from './models';
@@ -15,6 +16,7 @@ export class DiceWorld {
   #scene = new THREE.Scene();
   #camera = createCamera();
   #physics;
+  #reflections = null;
   #model = null;
   #color = DICE_COLORS.white;
   #meshes = [];
@@ -30,15 +32,17 @@ export class DiceWorld {
 
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
     this.#renderer.shadowMap.enabled = true;
+    this.#renderer.toneMapping = THREE.NeutralToneMapping; // highlights roll off without shifting the dice's colours
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
+    this.#addReflections();
     this.#addLights();
     this.#addFloor();
 
     this.resize();
     window.addEventListener('resize', this.resize);
     // Phones can take the GPU from a page in the background; draw again when it's back.
-    canvas.addEventListener('webglcontextrestored', this.#redraw);
+    canvas.addEventListener('webglcontextrestored', this.#restore);
   }
 
   setDice(type, count) {
@@ -83,8 +87,9 @@ export class DiceWorld {
   dispose() {
     cancelAnimationFrame(this.#frame);
     window.removeEventListener('resize', this.resize);
-    this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#redraw);
+    this.#renderer.domElement.removeEventListener('webglcontextrestored', this.#restore);
     this.#model?.dispose();
+    this.#reflections.dispose();
     this.#scene.traverse((object) => {
       object.geometry?.dispose();
       object.material?.dispose();
@@ -103,7 +108,11 @@ export class DiceWorld {
     this.#frame ||= requestAnimationFrame(this.#animate);
   }
 
-  #redraw = () => this.#requestFrame();
+  // The reflections were drawn on the GPU, so they are lost with it.
+  #restore = () => {
+    this.#addReflections();
+    this.#requestFrame();
+  };
 
   #animate = (time) => {
     this.#frame = 0;
@@ -119,25 +128,34 @@ export class DiceWorld {
     }
   };
 
-  #addLights() {
-    const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+  // What the dice reflect, and soft light from all around: a lit room.
+  #addReflections() {
+    const generator = new THREE.PMREMGenerator(this.#renderer);
+    const room = new RoomEnvironment();
+    this.#reflections?.dispose();
+    this.#reflections = generator.fromScene(room, 0.04);
+    this.#scene.environment = this.#reflections.texture;
+    this.#scene.environmentIntensity = 0.25;
+    room.dispose();
+    generator.dispose();
+  }
 
-    const front = new THREE.DirectionalLight(0xffffff, 1.6);
+  #addLights() {
+    // A lamp above and to the right: it lights the tops of the dice and casts their shadows.
+    const lamp = new THREE.DirectionalLight(0xffffff, 2.5);
+    lamp.position.set(10, 15, 0);
+    lamp.target.position.set(0, FLOOR_Y, 0);
+    lamp.castShadow = true;
+    // The shadow map covers the floor where dice can land.
+    lamp.shadow.mapSize.set(512, 1024);
+    Object.assign(lamp.shadow.camera, { left: -8, right: 8, bottom: -20, top: 20, near: 1, far: 60 });
+    lamp.shadow.camera.updateProjectionMatrix();
+
+    // Fainter light from the viewer's side, so the faces towards the screen aren't dark.
+    const front = new THREE.DirectionalLight(0xffffff, 0.6);
     front.position.set(0, 5, 10);
 
-    const side = new THREE.DirectionalLight(0xffffff, 1.4);
-    side.position.set(10, 5, 0);
-
-    // Casts the floor shadow only. Its map covers the floor where dice can land.
-    const caster = new THREE.DirectionalLight(0xffffff, 0);
-    caster.position.set(10, 15, 0);
-    caster.target.position.set(0, FLOOR_Y, 0);
-    caster.castShadow = true;
-    caster.shadow.mapSize.set(512, 1024);
-    Object.assign(caster.shadow.camera, { left: -8, right: 8, bottom: -20, top: 20, near: 1, far: 60 });
-    caster.shadow.camera.updateProjectionMatrix();
-
-    this.#scene.add(ambient, front, side, caster, caster.target);
+    this.#scene.add(lamp, lamp.target, front);
   }
 
   #addFloor() {
