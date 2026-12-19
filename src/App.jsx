@@ -26,7 +26,7 @@ export default function App() {
   const onImpact = useImpactFeedback(sound);
   const [keepHistory, setKeepHistory] = useStoredState('keepHistory', false);
   const [history, setHistory] = useStoredState('history', [], Array.isArray);
-  const [panelOpen, setPanelOpen] = useStoredState('panelOpen', true);
+  const [panelOpen, setPanelOpen] = useState(false); // closed on every visit, unlike the saved settings
   const [score, setScore] = useState('');
 
   const roll = () => {
