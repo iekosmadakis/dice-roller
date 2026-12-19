@@ -7,7 +7,7 @@ import { DICE } from './shapes';
 
 /**
  * Three.js rendering of the dice physics, created once per canvas. Callbacks: onRoll() when
- * a throw starts, onResult(values) once per throw, onImpact(speed) when a die hits something.
+ * a throw starts, onResult(values) once per throw, onImpact(speed, surface) when a die hits something.
  */
 export class DiceWorld {
   #callbacks;
@@ -25,7 +25,7 @@ export class DiceWorld {
     this.#callbacks = callbacks;
     this.#physics = new DicePhysics({
       onResult: (values) => this.#callbacks.onResult?.(values),
-      onImpact: (speed) => this.#callbacks.onImpact?.(speed),
+      onImpact: (speed, surface) => this.#callbacks.onImpact?.(speed, surface),
     });
 
     this.#renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });

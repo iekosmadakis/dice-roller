@@ -1,4 +1,4 @@
-// Helpers for the physics tests.
+// Helpers for the tests.
 
 /** A repeatable random number generator (mulberry32). */
 export function seeded(seed) {

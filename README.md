@@ -35,6 +35,7 @@ src/
 │   ├── physics.js    simulation, and reading each roll once the dice settle
 │   ├── camera.js     camera, and walls that keep the dice in view
 │   ├── models.js     3D models (the d6 in d6.js), colours in colors.js
+│   ├── sounds.js     impact sounds, synthesised
 │   └── DiceWorld.js  scene, drawn only while dice move
 ├── rolls.js          totals and formatting
 └── sw.js             service worker; the build adds its file list

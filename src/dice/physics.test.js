@@ -72,14 +72,20 @@ describe('DicePhysics', () => {
     expect(results).toHaveLength(1);
   });
 
-  it('reports impacts while the dice land, and none once they rest', () => {
+  it('reports impacts with the floor, walls and other dice while the dice land, and none once they rest', () => {
     const impacts = [];
-    const physics = new DicePhysics({ random: seeded(3), onImpact: (speed) => impacts.push(speed) });
+    const physics = new DicePhysics({ random: seeded(5), onImpact: (speed, surface) => impacts.push({ speed, surface }) });
+    physics.setWalls([
+      { x: -4, z: 0, nx: 1, nz: 0 },
+      { x: 4, z: 0, nx: -1, nz: 0 },
+      { x: 0, z: -3, nx: 0, nz: 1 },
+      { x: 0, z: 3, nx: 0, nz: -1 },
+    ]);
     physics.setDice('d6', 3);
     physics.roll();
     rollUntilDone(physics);
-    expect(impacts.length).toBeGreaterThan(3);
-    expect(Math.max(...impacts)).toBeGreaterThan(5);
+    expect(new Set(impacts.map((impact) => impact.surface))).toEqual(new Set(['floor', 'wall', 'die']));
+    expect(Math.max(...impacts.map((impact) => impact.speed))).toBeGreaterThan(5);
 
     impacts.length = 0;
     for (let s = 0; s < 120; s++) physics.step();

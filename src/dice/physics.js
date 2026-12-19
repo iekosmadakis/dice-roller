@@ -43,8 +43,8 @@ function createShape(die) {
 /**
  * Physics for a set of dice of one type. A roll ends exactly once, with onResult(values),
  * when every die has come to rest lying flat. Dice that come to rest leaning on another die
- * are nudged; a roll that takes too long is read as it lies. onImpact(speed) reports each
- * new contact of a die with the floor, a wall or another die.
+ * are nudged; a roll that takes too long is read as it lies. onImpact(speed, surface) reports
+ * each new contact of a die with the 'floor', a 'wall' or another 'die'.
  */
 export class DicePhysics {
   world = new CANNON.World({ allowSleep: true, gravity: new CANNON.Vec3(0, -50, 0) });
@@ -171,8 +171,10 @@ export class DicePhysics {
 
   // Both dice of a collision get the event; report it once.
   #collide = ({ target, body, contact }) => {
-    if (this.bodies.includes(body) && body.id < target.id) return;
-    this.#onImpact?.(Math.abs(contact.getImpactVelocityAlongNormal()));
+    const die = this.bodies.includes(body);
+    if (die && body.id < target.id) return;
+    const surface = die ? 'die' : this.#walls.includes(body) ? 'wall' : 'floor';
+    this.#onImpact?.(Math.abs(contact.getImpactVelocityAlongNormal()), surface);
   };
 
   #nudge(body) {

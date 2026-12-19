@@ -1,19 +1,21 @@
 import { useEffect } from 'react';
+import { renderImpact, SURFACES } from '../dice/sounds';
 
-// A click and a short buzz when a die hits something.
+// The sound of each hit, and a short buzz for a hard one.
 
 const MIN_SPEED = 1.5; // slower contacts are silent
-const MIN_CLICK_GAP = 0.03; // seconds
+const MIN_GAP = 0.01; // seconds; hits closer together than this sound as one
 const MIN_BUZZ_GAP = 60; // milliseconds
+const VARIANTS = 6; // sounds made for each surface, picked from at random
 const IDLE_TIME = 2000; // milliseconds of quiet before audio pauses, to save power
 // Some browsers (Safari) start audio only during one of these.
 const GESTURES = ['click', 'touchend', 'keydown'];
 
 let audio;
-let audioStarted = false; // after that, resuming needs no tap and a click can wait for it
-let noise;
+let sounds; // for each surface, VARIANTS audio buffers
+let audioStarted = false; // after that, resuming needs no tap and a sound can wait for it
 let idleTimer;
-let lastClick = -Infinity;
+let lastSound = -Infinity;
 let lastBuzz = -Infinity;
 
 /** The dice's onImpact handler while on, or undefined. */
@@ -26,12 +28,12 @@ export function useImpactFeedback(on) {
   return on ? feedback : undefined;
 }
 
-function feedback(speed) {
+function feedback(speed, surface) {
   // Browsers allow sound and vibration only after the user's first tap.
   if (speed < MIN_SPEED || navigator.userActivation?.hasBeenActive === false) return;
   const strength = Math.min(1, (speed - MIN_SPEED) / 15);
   wakeAudio();
-  if (audioStarted) click(strength);
+  if (audioStarted) play(surface, strength);
   if (strength > 0.2 && performance.now() - lastBuzz > MIN_BUZZ_GAP) {
     lastBuzz = performance.now();
     navigator.vibrate?.(Math.round(10 + 20 * strength));
@@ -45,21 +47,19 @@ function wakeAudio() {
   idleTimer = setTimeout(() => audio.suspend(), IDLE_TIME);
 }
 
-// A burst of band-passed noise at a random pitch: plastic on a table.
-function click(strength) {
+// One of the surface's sounds, slightly retuned. A softer hit is quieter and duller.
+function play(surface, strength) {
   const now = audio.currentTime;
-  if (now - lastClick < MIN_CLICK_GAP) return;
-  lastClick = now;
+  if (now - lastSound < MIN_GAP) return;
+  lastSound = now;
 
-  const source = audio.createBufferSource();
-  source.buffer = noise;
-  const filter = audio.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.value = 1500 + 2000 * Math.random();
-  filter.Q.value = 3;
-  const gain = audio.createGain();
-  gain.gain.setValueAtTime(0.5 * strength, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + noise.duration);
+  const choices = sounds[surface];
+  const source = new AudioBufferSourceNode(audio, {
+    buffer: choices[Math.floor(Math.random() * choices.length)],
+    playbackRate: 0.95 + 0.1 * Math.random(),
+  });
+  const filter = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 1500 * 8 ** strength });
+  const gain = new GainNode(audio, { gain: strength });
   source.connect(filter).connect(gain).connect(audio.destination);
   source.start(now);
 }
@@ -69,8 +69,16 @@ function createAudio() {
   if (navigator.audioSession) navigator.audioSession.type = 'ambient';
   const context = new AudioContext();
   context.addEventListener('statechange', () => (audioStarted ||= context.state === 'running'));
-  noise = context.createBuffer(1, Math.round(context.sampleRate * 0.06), context.sampleRate);
-  const samples = noise.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = (2 * Math.random() - 1) * (1 - i / samples.length) ** 3;
+  sounds = Object.fromEntries(
+    SURFACES.map((surface) => [
+      surface,
+      Array.from({ length: VARIANTS }, () => {
+        const samples = renderImpact(surface, context.sampleRate);
+        const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+        buffer.copyToChannel(samples, 0);
+        return buffer;
+      }),
+    ]),
+  );
   return context;
 }

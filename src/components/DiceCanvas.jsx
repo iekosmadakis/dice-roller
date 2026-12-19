@@ -7,13 +7,13 @@ export default function DiceCanvas({ ref, type, count, color, onRoll, onResult, 
   const worldRef = useRef(null);
   const handleRoll = useEffectEvent(() => onRoll());
   const handleResult = useEffectEvent((values) => onResult(values));
-  const handleImpact = useEffectEvent((speed) => onImpact?.(speed));
+  const handleImpact = useEffectEvent((speed, surface) => onImpact?.(speed, surface));
 
   useEffect(() => {
     const world = new DiceWorld(canvasRef.current, {
       onRoll: () => handleRoll(),
       onResult: (values) => handleResult(values),
-      onImpact: (speed) => handleImpact(speed),
+      onImpact: (speed, surface) => handleImpact(speed, surface),
     });
     worldRef.current = world;
     return () => {
